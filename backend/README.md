@@ -111,17 +111,42 @@ SQLite file, set `DATABASE_URL`, for example:
 DATABASE_URL=sqlite:////absolute/path/to/surakshaSetu.db alembic upgrade head
 ```
 
-### Knowledge-base import dry-run
+### Knowledge-base import
 
-From `backend/` with the environment active, compare validated production
-records against the migrated local database without writing changes:
+From `backend/` with the environment active, validate production records and
+preview planned changes without writing:
 
 ```bash
+python -m app.cli.import_knowledge_base
 python -m app.cli.import_knowledge_base --dry-run
 python -m app.cli.import_knowledge_base --dry-run --knowledge-base-dir /path/to/knowledge-base
 ```
 
-The command requires an existing SQLite database at the Alembic head revision.
-If initialization is needed, run `alembic upgrade head` explicitly first. The
-dry-run reads the database in SQLite read-only mode and reports planned creates,
-updates and unchanged records; it has no apply mode.
+The default mode is dry-run. It opens SQLite read-only, reports discovered and
+validated counts plus planned creates, updates and unchanged records, and never
+creates or migrates a database. To persist changes, explicitly use:
+
+```bash
+python -m app.cli.import_knowledge_base --apply
+python -m app.cli.import_knowledge_base --apply --knowledge-base-dir /path/to/knowledge-base
+```
+
+Both modes require an existing SQLite database with all persistence tables at
+the current Alembic head. Initialize or update it explicitly before importing:
+
+```bash
+alembic upgrade head
+```
+
+Apply validates the complete production dataset (synthetic examples are
+excluded), checks the database revision and tables, then recalculates the plan
+inside one transaction. It writes schemes, then sources, then eligibility
+rules. If an operation fails, the transaction rolls back as a unit and the CLI
+reports that no partial import was retained. Records missing from the source
+directories are never deleted. An empty production dataset performs no writes.
+
+Apply mode uses SQLite `BEGIN IMMEDIATE` when its SQLAlchemy transaction starts,
+reserving SQLite's single-writer slot before reading records for the plan. A
+concurrent writer waits for the configured SQLite busy timeout; if the timeout
+expires, the import rolls back and asks you to retry. Dry-run remains a separate
+read-only connection and does not acquire a write reservation.

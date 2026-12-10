@@ -36,9 +36,18 @@ def main() -> None:
     print("Note: schema/integrity success does not authorize eligibility decisions.")
 
 
-if __name__ == "__main__":
+def run_cli() -> int:
     try:
         main()
-    except (ValueError, KeyError) as exc:
+        return 0
+    except ValueError as exc:
         print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+        return 1
+    except KeyError:
+        # A malformed record must not leak a key or value through exception repr.
+        print("VALIDATION FAILED: record is missing required data", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_cli())

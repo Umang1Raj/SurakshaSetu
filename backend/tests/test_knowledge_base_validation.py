@@ -1,11 +1,15 @@
 """Focused tests for the reusable production knowledge-base validator."""
 
 import json
+import importlib.util
 import shutil
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
+from pydantic import ValidationError
 
+from app.schemas.knowledge_base import SchemeRecord
 from app.services.knowledge_base_validation import validate_dataset
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +47,33 @@ def populate_valid(kb_dir: Path) -> None:
         copy_fixture(kb_dir, "eligibility-rules", rule_id)
 
 
+def add_custom_pydantic_failure(kb_dir: Path) -> Path:
+    """Build schema-valid scheme data rejected by Benefit's custom validator.
+
+    JSON Schema's currency pattern accepts a final newline before ``$``;
+    Pydantic's custom model validator correctly rejects it. The sentinel is
+    placed in the same nested input so an unsanitized ValidationError repr
+    would disclose rejected record content.
+    """
+    populate_valid(kb_dir)
+    path = kb_dir / "schemes" / "SCH-KA-0001.json"
+    record = read(path)
+    record["benefits"][0]["currency"] = "INR\n"
+    record["benefits"][0]["description"] = "sentinel-content"
+    write(path, record)
+
+    schema = read(KB / "schemas" / "scheme.schema.json")
+    assert Draft202012Validator(schema, format_checker=FormatChecker()).is_valid(record)
+    with pytest.raises(ValidationError) as original_error:
+        SchemeRecord.model_validate(record)
+    # Prove this exercises Pydantic's model validator and that an unsanitized
+    # ValidationError would reveal both its custom message and rejected input.
+    assert "currency must be a three-letter uppercase code" in str(original_error.value)
+    original_entry = original_error.value.errors(include_input=True)[0]
+    assert original_entry["input"]["description"] == "sentinel-content"
+    return path
+
+
 def read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -72,46 +103,59 @@ def test_empty_production_folders_are_valid_and_synthetic_is_excluded(kb_dir: Pa
 def test_invalid_json_reports_affected_file(kb_dir: Path) -> None:
     path = kb_dir / "schemes" / "broken.json"
     path.write_text("{bad json", encoding="utf-8")
-    with pytest.raises(ValueError, match="broken.json.*invalid or unreadable JSON"):
+    with pytest.raises(ValueError, match="broken.json.*invalid JSON at line"):
         validate_dataset(kb_dir)
 
 
 def test_json_schema_failure_reports_file_and_field(kb_dir: Path) -> None:
     path = copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
     record = read(path)
-    record["unexpected"] = True
+    record["unexpected"] = "sentinel-content"
     write(path, record)
-    with pytest.raises(ValueError, match="JSON Schema validation failed.*unexpected"):
+    with pytest.raises(ValueError) as error:
         validate_dataset(kb_dir)
+    diagnostic = str(error.value)
+    assert "SCH-KA-0001.json" in diagnostic
+    assert "/unexpected" in diagnostic
+    assert "additionalProperties" in diagnostic
+    assert "sentinel-content" not in diagnostic
+    assert error.value.__suppress_context__
 
 
 def test_pydantic_validation_failure_is_reported(kb_dir: Path) -> None:
     populate_valid(kb_dir)
     path = copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
     record = read(path)
-    record["categories"] = ["education", "education"]
+    record["categories"] = ["education", "sentinel-content"]
     write(path, record)
     # Relax only the temporary copied schema to exercise the second validation
     # boundary independently; the canonical Pydantic model still rejects this.
     schema_path = kb_dir / "schemas" / "scheme.schema.json"
     schema = read(schema_path)
     schema["properties"]["categories"].pop("uniqueItems", None)
+    schema["properties"]["categories"]["items"].pop("enum", None)
     write(schema_path, schema)
-    with pytest.raises(ValueError, match="Pydantic validation failed"):
+    with pytest.raises(ValueError) as error:
         validate_dataset(kb_dir)
+    diagnostic = str(error.value)
+    assert "SCH-KA-0001.json" in diagnostic
+    assert "/categories/1" in diagnostic
+    assert "Pydantic error 'enum'" in diagnostic
+    assert "sentinel-content" not in diagnostic
+    assert error.value.__suppress_context__
 
 
 def test_filename_id_mismatch_and_duplicate_ids_fail(kb_dir: Path) -> None:
     path = copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
     path.rename(path.with_name("wrong-name.json"))
-    with pytest.raises(ValueError, match="filename must be SCH-KA-0001.json"):
+    with pytest.raises(ValueError, match="filename does not match record ID field 'scheme_id'"):
         validate_dataset(kb_dir)
 
     copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
     nested = kb_dir / "schemes" / "nested"
     nested.mkdir()
     shutil.copyfile(path.with_name("SCH-KA-0001.json"), nested / "SCH-KA-0001.json")
-    with pytest.raises(ValueError, match="duplicate scheme_id SCH-KA-0001"):
+    with pytest.raises(ValueError, match="duplicate record ID in field 'scheme_id'"):
         validate_dataset(kb_dir)
 
 
@@ -130,7 +174,7 @@ def test_missing_and_mismatched_references_fail(kb_dir: Path, case: str) -> None
         rule["scheme_id"] = "SCH-KA-0002"
         write(rule_path, rule)
     write(scheme_path, scheme)
-    with pytest.raises(ValueError, match="unresolved reference|points to"):
+    with pytest.raises(ValueError, match="unresolved reference|different scheme"):
         validate_dataset(kb_dir)
 
 
@@ -140,7 +184,7 @@ def test_nested_source_reference_and_supersession_references_fail(kb_dir: Path) 
     scheme = read(scheme_path)
     scheme["benefits"][0]["source_ids"] = ["SRC-NOPE"]
     write(scheme_path, scheme)
-    with pytest.raises(ValueError, match="benefit: unresolved reference SRC-NOPE"):
+    with pytest.raises(ValueError, match="benefit: unresolved reference"):
         validate_dataset(kb_dir)
 
 
@@ -162,14 +206,14 @@ def test_production_cannot_resolve_source_from_synthetic_directory(kb_dir: Path)
         kb_dir / "examples" / "synthetic" / "SRC-KA-0001.json",
     )
     assert scheme.exists()
-    with pytest.raises(ValueError, match="unresolved reference SRC-KA-0001"):
+    with pytest.raises(ValueError, match="unresolved reference"):
         validate_dataset(kb_dir)
 
 
 def test_include_synthetic_does_not_resolve_production_source_from_synthetic(kb_dir: Path) -> None:
     copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
     copy_synthetic(kb_dir, "sources", "SRC-KA-0001")
-    with pytest.raises(ValueError, match="scheme SCH-KA-0001: unresolved reference SRC-KA-0001"):
+    with pytest.raises(ValueError, match="scheme SCH-KA-0001: unresolved reference"):
         validate_dataset(kb_dir, include_synthetic=True)
 
 
@@ -205,5 +249,64 @@ def test_duplicate_ids_across_production_and_synthetic_are_rejected(kb_dir: Path
 def test_synthetic_set_cannot_resolve_source_from_production(kb_dir: Path) -> None:
     copy_fixture(kb_dir, "sources", "SRC-KA-0001")
     copy_synthetic(kb_dir, "schemes", "SCH-KA-0001")
-    with pytest.raises(ValueError, match="scheme SCH-KA-0001: unresolved reference SRC-KA-0001"):
+    with pytest.raises(ValueError, match="scheme SCH-KA-0001: unresolved reference"):
         validate_dataset(kb_dir, include_synthetic=True)
+
+
+def test_existing_validator_script_does_not_print_rejected_values(kb_dir: Path, monkeypatch, capsys) -> None:
+    path = copy_fixture(kb_dir, "schemes", "SCH-KA-0001")
+    record = read(path)
+    record["unexpected"] = "sentinel-content"
+    write(path, record)
+
+    script_path = ROOT / "scripts" / "validate_knowledge_base.py"
+    spec = importlib.util.spec_from_file_location("surakshasetu_validate_kb", script_path)
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "ROOT", kb_dir.parent)
+
+    exit_code = script.run_cli()
+    diagnostic = capsys.readouterr().err
+    assert exit_code == 1
+    assert "SCH-KA-0001.json" in diagnostic
+    assert "/unexpected" in diagnostic
+    assert "additionalProperties" in diagnostic
+    assert "sentinel-content" not in diagnostic
+
+
+def test_pydantic_custom_validator_diagnostic_is_redacted(kb_dir: Path) -> None:
+    path = add_custom_pydantic_failure(kb_dir)
+    with pytest.raises(ValueError) as error:
+        validate_dataset(kb_dir)
+    diagnostic = str(error.value)
+    assert f"schemes/{path.name}" in diagnostic
+    assert "/benefits/0" in diagnostic
+    assert "Pydantic error 'value_error'" in diagnostic
+    assert "currency must be a three-letter uppercase code" not in diagnostic
+    assert "input_value" not in diagnostic
+    assert "sentinel-content" not in diagnostic
+
+
+def test_existing_validator_script_redacts_pydantic_custom_error(
+    kb_dir: Path, monkeypatch, capsys
+) -> None:
+    path = add_custom_pydantic_failure(kb_dir)
+    script_path = ROOT / "scripts" / "validate_knowledge_base.py"
+    spec = importlib.util.spec_from_file_location("surakshasetu_validate_kb_pydantic", script_path)
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "ROOT", kb_dir.parent)
+
+    exit_code = script.run_cli()
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert exit_code != 0
+    assert f"schemes/{path.name}" in output
+    assert "/benefits/0" in output
+    assert "Pydantic error 'value_error'" in output
+    assert "currency must be a three-letter uppercase code" not in output
+    assert "input_value" not in output
+    assert "sentinel-content" not in output
+    assert "Traceback" not in output

@@ -1,19 +1,26 @@
-"""Read-only import planning for the production knowledge base."""
+"""Safe planning and transactional import of production knowledge-base records."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import inspect, text
+from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.db.repositories import EligibilityRuleRepository, SchemeRepository, SourceRepository
+from app.db.repositories import (
+    EligibilityRuleRepository,
+    PersistenceError,
+    SchemeRepository,
+    SourceRepository,
+)
 from app.db.session import create_engine_for_url
 from app.schemas.knowledge_base import EligibilityRuleRecord, SchemeRecord, SourceRecord
 from app.services.knowledge_base_validation import ValidatedDataset, validate_dataset
@@ -42,6 +49,36 @@ class ImportPlan:
             action: sum(item.action == action for item in self.records[kind])
             for action in ("create", "update", "unchanged")
         }
+
+
+class ImportApplyError(RuntimeError):
+    """A failed apply operation, guaranteed to have left no partial transaction."""
+
+
+def _create_apply_engine(database_url: str):
+    """Create a writer engine that reserves SQLite's single-writer slot on begin."""
+    engine = create_engine_for_url(database_url)
+
+    @event.listens_for(engine, "connect")
+    def _disable_legacy_transaction_control(dbapi_connection: Any, connection_record: Any) -> None:
+        del connection_record
+        # Let SQLAlchemy's begin event below issue the real transaction command.
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine, "begin")
+    def _begin_immediate(connection: Any) -> None:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+    return engine
+
+
+def _is_sqlite_busy(error: OperationalError) -> bool:
+    original = error.orig
+    code = getattr(original, "sqlite_errorcode", None)
+    if code is not None and (code & 0xFF) in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+        return True
+    message = str(original).lower()
+    return "database is locked" in message or "database is busy" in message
 
 
 def default_knowledge_base_dir() -> Path:
@@ -126,36 +163,106 @@ def build_import_plan(
 ) -> ImportPlan:
     """Validate production input and compare it using a read-only DB session."""
     database_url = database_url or get_settings().database_url
+    dataset = _load_production_dataset(knowledge_base_dir)
     readonly_url, _ = _check_database(database_url)
-    dataset: ValidatedDataset = validate_dataset(
-        knowledge_base_dir or default_knowledge_base_dir(), include_synthetic=False
-    )
 
     # Tests may inject a sessionmaker bound to a temporary, migrated database.
     # CLI operation uses its own read-only SQLite engine.
     engine = None
     if session_factory is None:
-        from sqlalchemy import create_engine
-
         engine = create_engine(readonly_url, connect_args={"uri": True, "check_same_thread": False})
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     try:
         with session_factory() as session:
-            schemes = _list_all(SchemeRepository(session))
-            sources = _list_all(SourceRepository(session))
-            rules = _list_all(EligibilityRuleRepository(session))
-            plans = {
-                "schemes": _classify(dataset.schemes, schemes, "scheme_id"),
-                "sources": _classify(dataset.sources, sources, "source_id"),
-                "eligibility_rules": _classify(dataset.rules, rules, "rule_id"),
-            }
+            plans = _calculate_plans(dataset, session)
     finally:
         if engine is not None:
             engine.dispose()
 
+    return _make_plan(dataset, plans, dry_run=True)
+
+
+def _load_production_dataset(knowledge_base_dir: Path | None) -> ValidatedDataset:
+    return validate_dataset(knowledge_base_dir or default_knowledge_base_dir(), include_synthetic=False)
+
+
+def _make_plan(
+    dataset: ValidatedDataset,
+    plans: dict[str, tuple[RecordPlan, ...]],
+    *,
+    dry_run: bool,
+) -> ImportPlan:
     discovered = {
         "schemes": len(dataset.raw_schemes),
         "sources": len(dataset.raw_sources),
         "eligibility_rules": len(dataset.raw_rules),
     }
-    return ImportPlan(discovered=discovered, validated=discovered, records=plans)
+    return ImportPlan(discovered=discovered, validated=discovered, records=plans, dry_run=dry_run)
+
+
+def _calculate_plans(dataset: ValidatedDataset, session: Session) -> dict[str, tuple[RecordPlan, ...]]:
+    schemes = _list_all(SchemeRepository(session))
+    sources = _list_all(SourceRepository(session))
+    rules = _list_all(EligibilityRuleRepository(session))
+    return {
+        "schemes": _classify(dataset.schemes, schemes, "scheme_id"),
+        "sources": _classify(dataset.sources, sources, "source_id"),
+        "eligibility_rules": _classify(dataset.rules, rules, "rule_id"),
+    }
+
+
+def apply_import(
+    knowledge_base_dir: Path | None = None,
+    *,
+    database_url: str | None = None,
+) -> ImportPlan:
+    """Validate, re-plan and apply all production records in one transaction."""
+    dataset = _load_production_dataset(knowledge_base_dir)
+    database_url = database_url or get_settings().database_url
+    _check_database(database_url)
+
+    engine = _create_apply_engine(database_url)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    try:
+        with factory() as session:
+            try:
+                # This is the single caller-owned transaction for the whole import.
+                with session.begin():
+                    plans = _calculate_plans(dataset, session)
+                    repositories = {
+                        "schemes": SchemeRepository(session),
+                        "sources": SourceRepository(session),
+                        "eligibility_rules": EligibilityRuleRepository(session),
+                    }
+                    records = {
+                        "schemes": dataset.schemes,
+                        "sources": dataset.sources,
+                        "eligibility_rules": dataset.rules,
+                    }
+                    for kind in ("schemes", "sources", "eligibility_rules"):
+                        repository = repositories[kind]
+                        for item in plans[kind]:
+                            if item.action == "unchanged":
+                                continue
+                            record = records[kind][item.record_id]
+                            if item.action == "create":
+                                repository.create(record)
+                            else:
+                                repository.update(record)
+            except Exception as exc:
+                if isinstance(exc, (ValueError, PersistenceError)):
+                    detail = str(exc)
+                elif isinstance(exc, OperationalError) and _is_sqlite_busy(exc):
+                    detail = "database is busy or locked; retry the import"
+                elif isinstance(exc, SQLAlchemyError):
+                    detail = "database operation failed"
+                else:
+                    detail = "an unexpected import operation failed"
+                raise ImportApplyError(
+                    "Apply failed; the transaction was rolled back and no partial import was retained: "
+                    f"{detail}"
+                ) from exc
+        # Reaching this point means the transaction context committed.
+        return _make_plan(dataset, plans, dry_run=False)
+    finally:
+        engine.dispose()

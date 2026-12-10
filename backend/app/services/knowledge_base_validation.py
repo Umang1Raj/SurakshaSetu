@@ -45,8 +45,40 @@ def load_json(path: Path) -> Any:
     """Decode one JSON file, reporting the path for I/O and syntax failures."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{path}: invalid or unreadable JSON: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"{path}: invalid JSON at line {exc.lineno}, column {exc.colno}"
+        ) from None
+    except (OSError, UnicodeError):
+        raise ValueError(f"{path}: JSON file is unreadable") from None
+
+
+def _json_path(parts: Any) -> str:
+    tokens = [str(part).replace("~", "~0").replace("/", "~1") for part in parts]
+    return "/" + "/".join(tokens) if tokens else "/"
+
+
+def _schema_diagnostic(error: Any) -> str:
+    """Render a JSON path and keyword without including instance values."""
+    path = list(error.path)
+    keyword = str(error.validator or "schema")
+    if keyword == "required" and isinstance(error.instance, dict):
+        path.extend(name for name in error.validator_value if name not in error.instance)
+    elif keyword == "additionalProperties" and isinstance(error.instance, dict):
+        allowed = error.schema.get("properties", {})
+        path.extend(name for name in error.instance if name not in allowed)
+    return f"{_json_path(path)}: failed '{keyword}' constraint"
+
+
+def _pydantic_diagnostics(error: ValidationError) -> str:
+    """Report Pydantic error locations and codes without messages or input data."""
+    entries = error.errors(include_input=False, include_context=False, include_url=False)
+    if not entries:
+        return "<root>: Pydantic validation failed"
+    return "; ".join(
+        f"{_json_path(entry['loc'])}: Pydantic error '{entry['type']}'"
+        for entry in entries
+    )
 
 
 def load_records(folder: Path, schema_dir: Path, record_kind: str) -> dict[str, dict[str, Any]]:
@@ -58,26 +90,26 @@ def load_records(folder: Path, schema_dir: Path, record_kind: str) -> dict[str, 
     schema = load_json(schema_path)
     try:
         Draft202012Validator.check_schema(schema)
-    except Exception as exc:
-        raise ValueError(f"{schema_path}: invalid Draft 2020-12 schema: {exc}") from exc
+    except Exception:
+        raise ValueError(f"{schema_path}: invalid Draft 2020-12 schema") from None
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     records: dict[str, dict[str, Any]] = {}
     for path in discover_json_files(folder):
         record = load_json(path)
         if not isinstance(record, dict):
             raise ValueError(f"{path}: record must be a JSON object")
-        errors = sorted(validator.iter_errors(record), key=lambda item: (list(item.path), item.message))
+        errors = sorted(
+            validator.iter_errors(record),
+            key=lambda item: (list(item.path), str(item.validator)),
+        )
         if errors:
-            details = "; ".join(
-                f"{'/'.join(map(str, error.path)) or '<root>'}: {error.message}"
-                for error in errors
-            )
-            raise ValueError(f"{path}: JSON Schema validation failed: {details}")
+            details = "; ".join(_schema_diagnostic(error) for error in errors)
+            raise ValueError(f"{path}: JSON Schema validation failed: {details}") from None
         record_id = record[id_field]
         if path.stem != record_id:
-            raise ValueError(f"{path}: filename must be {record_id}.json")
+            raise ValueError(f"{path}: filename does not match record ID field '{id_field}'")
         if record_id in records:
-            raise ValueError(f"{path}: duplicate {id_field} {record_id}")
+            raise ValueError(f"{path}: duplicate record ID in field '{id_field}'")
         records[record_id] = record
     return records
 
@@ -85,14 +117,14 @@ def load_records(folder: Path, schema_dir: Path, record_kind: str) -> dict[str, 
 def require_refs(refs: list[str], known: dict[str, Any], context: str) -> None:
     for ref in refs:
         if ref not in known:
-            raise ValueError(f"{context}: unresolved reference {ref}")
+            raise ValueError(f"{context}: unresolved reference")
 
 
 def merge_records(target: dict[str, Any], additions: dict[str, Any], label: str) -> None:
     duplicates = set(target).intersection(additions)
     if duplicates:
         raise ValueError(
-            f"Duplicate {label} across production and synthetic records: {sorted(duplicates)}"
+            f"Duplicate {label} across production and synthetic records"
         )
     target.update(additions)
 
@@ -136,8 +168,7 @@ def validate_rule_operator_compatibility(rule_id: str, rule: dict[str, Any]) -> 
         valid = False
     if not valid:
         raise ValueError(
-            f"rule {rule_id}: incompatible operator/field_type/expected_value "
-            f"combination ({operator}, {field_type}, {expected!r})"
+            f"rule {rule_id}: incompatible operator, field_type and expected_value combination"
         )
 
 
@@ -160,12 +191,12 @@ def validate_relationships(
         for rule_id in scheme["eligibility_rule_ids"]:
             if rules[rule_id]["scheme_id"] != scheme_id:
                 raise ValueError(
-                    f"scheme {scheme_id}: rule {rule_id} points to {rules[rule_id]['scheme_id']}"
+                    f"scheme {scheme_id}: rule reference points to a different scheme"
                 )
     for rule_id, rule in rules.items():
         parent_id = rule["scheme_id"]
         if parent_id not in schemes:
-            raise ValueError(f"rule {rule_id}: missing scheme {parent_id}")
+            raise ValueError(f"rule {rule_id}: unresolved parent scheme reference")
         if rule_id not in schemes[parent_id]["eligibility_rule_ids"]:
             raise ValueError(f"rule {rule_id}: parent scheme {parent_id} does not list this rule")
         require_refs(rule["source_ids"], sources, f"rule {rule_id}")
@@ -174,8 +205,7 @@ def validate_relationships(
         previous = groups.get(group_key)
         if previous is not None and previous != rule["group_operator"]:
             raise ValueError(
-                f"scheme {parent_id} group {rule['group_id']}: mixed group_operator values "
-                f"{previous!r} and {rule['group_operator']!r}"
+                f"scheme {parent_id} group {rule['group_id']}: mixed group_operator values"
             )
         groups[group_key] = rule["group_operator"]
     for source_id, source in sources.items():
@@ -213,8 +243,9 @@ def validate_dataset(
                     root / folder / f"{record_id}.json",
                 )
                 raise ValueError(
-                    f"{path.relative_to(knowledge_base_dir)}: Pydantic validation failed: {exc}"
-                ) from exc
+                    f"{path.relative_to(knowledge_base_dir)}: Pydantic validation failed: "
+                    f"{_pydantic_diagnostics(exc)}"
+                ) from None
         return records
 
     production_root = knowledge_base_dir
@@ -240,7 +271,7 @@ def validate_dataset(
         ):
             if duplicates := set(production).intersection(synthetic):
                 raise ValueError(
-                    f"Duplicate {label} across production and synthetic records: {sorted(duplicates)}"
+                    f"Duplicate {label} across production and synthetic records"
                 )
         raw_sets.append(synthetic_raw)
         model_sets.append(synthetic_models)
