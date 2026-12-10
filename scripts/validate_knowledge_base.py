@@ -56,6 +56,13 @@ def require_refs(refs, known, context):
             raise ValueError(f"{context}: unresolved reference {ref}")
 
 
+def merge_records(target, additions, label):
+    duplicates = set(target).intersection(additions)
+    if duplicates:
+        raise ValueError(f"Duplicate {label} across production and synthetic records: {sorted(duplicates)}")
+    target.update(additions)
+
+
 def main():
     schemes = load_records(KB / "schemes", "scheme_id", "scheme.schema.json")
     sources = load_records(KB / "sources", "source_id", "source.schema.json")
@@ -67,18 +74,24 @@ def main():
     # cross-reference rules, but remain separate from production records.
     examples = KB / "examples" / "synthetic"
     if examples.exists():
-        schemes.update(
-            load_records(examples / "schemes", "scheme_id", "scheme.schema.json")
+        merge_records(
+            schemes,
+            load_records(examples / "schemes", "scheme_id", "scheme.schema.json"),
+            "scheme IDs",
         )
-        sources.update(
-            load_records(examples / "sources", "source_id", "source.schema.json")
+        merge_records(
+            sources,
+            load_records(examples / "sources", "source_id", "source.schema.json"),
+            "source IDs",
         )
-        rules.update(
+        merge_records(
+            rules,
             load_records(
                 examples / "eligibility-rules",
                 "rule_id",
                 "eligibility-rule.schema.json",
-            )
+            ),
+            "rule IDs",
         )
 
     groups = defaultdict(dict)
