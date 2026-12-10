@@ -16,11 +16,8 @@ knowledge-base/
 │   ├── source.schema.json
 │   └── eligibility-rule.schema.json
 ├── schemes/
-│   └── SCH-KA-0001.json
 ├── sources/
-│   └── SRC-KA-0001.json
 ├── eligibility-rules/
-│   └── RULE-KA-0001.json
 └── examples/
     └── synthetic/
         ├── schemes/
@@ -36,13 +33,14 @@ Keep one record per JSON file. The filename must equal the record ID plus `.json
 |---|---|---|
 | Scheme | `SCH-KA-0001` | Name, jurisdiction, categories, summary, benefits, documents, application steps, validity and linked IDs |
 | Source | `SRC-KA-0001` | Official evidence URL, publisher, jurisdiction, dates, evidence location and review metadata |
-| Eligibility condition | `RULE-KA-0001` | One atomic condition, its group, comparison and source provenance |
+| Eligibility condition | `RULE-KA-0001` | One atomic condition, its group, typed comparison and source provenance |
 
 IDs are stable, uppercase identifiers using letters, digits, dots, underscores or hyphens. A rule references its parent scheme using `scheme_id`. Scheme records list their rule IDs and source IDs. All references must resolve to records in this knowledge base.
 
-## Scheme categories and documents
+## Categories and documents
 
 - Use `categories` (an array), not a single category. A scheme may belong to multiple supported categories.
+- The category `rural_development` covers schemes whose primary purpose is rural livelihoods, rural infrastructure, village development or rural public services. Use another category as well when the scheme has a distinct sector focus, such as agriculture or housing.
 - Every document entry has `requirement_type`: `required`, `conditional`, or `optional`.
 - Conditional documents must explain the condition in `notes`; do not present them as universally required.
 
@@ -56,11 +54,27 @@ Each eligibility-rule JSON file represents one atomic condition.
 - `any_of`: at least one condition in that group must pass.
 - **All groups belonging to a scheme are combined using AND.**
 - The old `mandatory` flag is removed. Group operators define the Boolean structure; there is no separate per-condition mandatory override.
-- `evaluation_support` is either `supported` or `unsupported`. Unsupported or unrepresentable complex conditions must produce `unknown`; never approximate them or silently omit them. If a group has an unsupported condition, apply three-valued logic conservatively: for `all_of`, a known failure makes the group false, otherwise unresolved conditions make it unknown; for `any_of`, a known pass makes the group true, otherwise unresolved conditions make it unknown. The scheme-level AND uses the same false-dominates-unknown rule.
+- Unsupported or unrepresentable complex conditions must produce `unknown`; never approximate them or silently omit them. For `all_of`, a known failure makes the group false, otherwise unresolved conditions make it unknown. For `any_of`, a known pass makes the group true, otherwise unresolved conditions make it unknown. Scheme-level AND uses the same false-dominates-unknown rule.
+- **A scheme with an empty `eligibility_rule_ids` list, or no loaded rule records, must always evaluate to `unknown`** with reason `no_eligibility_rules_defined`. An empty list must never be treated as vacuously eligible.
 - Missing, ambiguous, malformed or unsupported applicant inputs produce `unknown`, not an assumed pass or fail.
 - Return per-condition and per-group outcomes, rule versions and source IDs.
 
-## Evidence and verification policy
+## Operator and value-type contract
+
+Every rule declares `field_type`, the expected JSON type of the applicant field. The backend must validate the actual applicant value against this type **without implicit coercion**, then apply the operator below. Invalid operator/field_type/expected_value combinations must be rejected when records are loaded; invalid applicant values must not be evaluated as passing.
+
+| Operator | Allowed `field_type` | `expected_value` semantics |
+|---|---|---|
+| `equals`, `not_equals` | `string`, `number`, `integer`, `boolean` | One scalar of exactly the declared type; strict equality/inequality |
+| `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal` | `number`, `integer` | Numeric threshold of the declared type |
+| `in`, `not_in` | Scalar types only | Non-empty array of values of exactly the field type; membership / non-membership |
+| `contains` | `string`, `string_array`, `number_array`, `integer_array` | For strings, expected string is a substring; for arrays, expected scalar is an item to find |
+| `is_true` | `boolean` | Must be literal `true`; applicant field must be boolean |
+| `is_false` | `boolean` | Must be literal `false`; applicant field must be boolean |
+
+Null values, mixed-type arrays, string-to-number conversions, truthy/falsy coercion, and ordering of non-numeric values are not supported. A rule definition with an incompatible operator, field type or expected value is invalid and must be rejected by the backend rather than guessed.
+
+## Evidence, review and freshness policy
 
 1. Prefer implementing ministry/department guidelines, government orders, notifications and official scheme/application portals.
 2. Directories can help discover schemes, but important facts must be checked against current material from the implementing authority.
@@ -68,25 +82,26 @@ Each eligibility-rule JSON file represents one atomic condition.
 4. Keep official wording separate from reviewed translations. A translation must not change legal meaning, limits, amounts or dates.
 5. Do not infer missing values or dates. Use null where the schema permits it and make the evaluator return unknown when evidence is insufficient.
 6. Re-check time-sensitive details. Mark outdated or conflicting material accordingly.
+7. When a scheme is marked `reviewed`, `last_verified_at` and `reviewed_by` must be present and valid.
+8. When a rule is marked `reviewed`, `reviewed_at` and `reviewed_by` must be present and valid.
+9. When a source is marked `verified`, `reviewed_at` and `reviewed_by` must be present and valid.
 
 ## Eligibility evaluation gate
 
 **Eligibility evaluation requires a scheme record with `verification_status: reviewed`, every applicable rule record with `verification_status: reviewed`, and all supporting source records with `verification_status: verified` and current validity.** The evaluator must also check that the scheme/rules are effective on the requested evaluation date and that supporting sources have not expired, been superseded, or become conflicting/unavailable. If any gate fails, do not return an authoritative eligible/ineligible decision; return `unknown` with the reason and relevant source IDs.
 
-A source marked verified must have non-null `reviewed_at` and `reviewed_by`. The source's `last_checked_at` and effective dates are used by the backend's freshness policy; schema validation alone cannot determine whether a source is still current.
-
-The JSON Schema describes data, not execution. The backend must implement and test the grouped evaluator. AI may translate or explain a result but must never change the deterministic outcome or invent a condition.
+A source's `last_checked_at` and effective dates are used by the backend's freshness policy; schema validation alone cannot determine whether a source is still current. The AI may translate or explain a result but must never change the deterministic outcome or invent a condition.
 
 ## Cross-file validation
 
 Run from the repository root:
 
 ```bash
-python -m pip install jsonschema
+python -m pip install -r backend/requirements-dev.txt
 python scripts/validate_knowledge_base.py
 ```
 
-The validator checks all three Draft 2020-12 schemas, each JSON record, filename/ID agreement, scheme-to-rule and scheme-to-source links, rule-to-scheme links, nested benefit/document/application-step source links, rule source links, and consistent operators within each group. It fails on dangling references or mismatched group operators. The synthetic fixtures are structural/integrity tests only; they are deliberately unverified and must never be used to make real eligibility decisions.
+The pinned development requirements include JSON Schema validation. The validator checks all three Draft 2020-12 schemas, each JSON record, filename/ID agreement, scheme-to-rule and scheme-to-source links, rule-to-scheme links in both directions, nested benefit/document/application-step source links, rule source links, and consistent operators within each group. It fails on dangling, missing, extra or mismatched cross-file references. Synthetic fixtures are structural/integrity tests only; they are deliberately unverified and must never be used to make real eligibility decisions.
 
 ## Review workflow
 
@@ -108,4 +123,4 @@ The validator checks all three Draft 2020-12 schemas, each JSON record, filename
 
 ## Current status
 
-The schemas and synthetic fixtures define the proposed shared data contract. Synthetic records are intentionally unverified. No real scheme facts are included or approved by these examples.
+The schemas and synthetic fixtures define the proposed shared data contract. Synthetic records are intentionally unverified. No real scheme records are included or approved by these examples.
