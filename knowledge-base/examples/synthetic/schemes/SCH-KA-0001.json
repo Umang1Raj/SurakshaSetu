@@ -1,0 +1,49 @@
+{
+  "scheme_id": "SCH-KA-0001",
+  "name": "Synthetic Education Assistance Scheme",
+  "official_name": "Synthetic Education Assistance Scheme",
+  "translations": {"en": "Synthetic Education Assistance Scheme"},
+  "jurisdiction": {"level": "state", "name": "Karnataka", "state_or_ut_code": "KA"},
+  "categories": ["education", "skill_development"],
+  "summary": "Synthetic fixture used only to validate the knowledge-base contract.",
+  "benefits": [
+    {
+      "description": "Synthetic one-time assistance; not a real benefit.",
+      "amount": 1000,
+      "currency": "INR",
+      "frequency": "one_time",
+      "source_ids": ["SRC-KA-0001"]
+    }
+  ],
+  "eligibility_rule_ids": ["RULE-KA-0001", "RULE-KA-0002", "RULE-KA-0003"],
+  "required_documents": [
+    {
+      "name": "Synthetic enrolment proof",
+      "requirement_type": "required",
+      "notes": "Test fixture only.",
+      "source_ids": ["SRC-KA-0001"]
+    },
+    {
+      "name": "Synthetic income certificate",
+      "requirement_type": "conditional",
+      "notes": "Only in this fictional example, when the applicant selects the income-based route.",
+      "source_ids": ["SRC-KA-0001"]
+    }
+  ],
+  "application_steps": [
+    {
+      "step_number": 1,
+      "instruction": "Synthetic step: submit a test application.",
+      "url": null,
+      "source_ids": ["SRC-KA-0001"]
+    }
+  ],
+  "official_portal_url": null,
+  "validity": {"effective_from": null, "effective_until": null, "last_application_date": null},
+  "source_ids": ["SRC-KA-0001"],
+  "verification_status": "unverified",
+  "last_verified_at": null,
+  "reviewed_by": null,
+  "record_version": 1,
+  "notes": "Synthetic fixture only. Not a real government scheme; do not use for eligibility decisions."
+}
