@@ -3,6 +3,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.eligibility import router as eligibility_router
 from app.api.routes.health import router as health_router
 from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers
@@ -22,8 +23,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=runtime_settings.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET"],
-        allow_headers=["Accept"],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Accept", "Content-Type"],
     )
     application.state.settings = runtime_settings
 
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_exception_handlers(application)
     application.include_router(health_router, prefix=runtime_settings.api_v1_prefix)
+    application.include_router(eligibility_router, prefix=runtime_settings.api_v1_prefix)
     return application
 
 
