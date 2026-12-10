@@ -13,8 +13,13 @@
   "unsupported_reason": null,
   "effective_from": null,
   "effective_until": null,
-  "source_ids": ["SRC-KA-0001"],
+  "source_ids": [
+    "SRC-KA-0001"
+  ],
   "verification_status": "unverified",
   "rule_version": 1,
-  "notes": "Synthetic condition only."
+  "notes": "Synthetic condition only.",
+  "field_type": "integer",
+  "reviewed_at": null,
+  "reviewed_by": null
 }
