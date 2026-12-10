@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://surakshasetu.example/schemas/scheme.schema.json",
+  "title": "SurakshaSetu Government Scheme Record",
+  "description": "A source-backed catalog record for one government scheme. Example records must not be treated as verified scheme facts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scheme_id",
+    "name",
+    "jurisdiction",
+    "category",
+    "summary",
+    "benefits",
+    "eligibility_rule_ids",
+    "required_documents",
+    "application_steps",
+    "source_ids",
+    "verification_status",
+    "record_version"
+  ],
+  "properties": {
+    "scheme_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "official_name": {
+      "type": ["string", "null"]
+    },
+    "translations": {
+      "type": "object",
+      "description": "Human-reviewed display names keyed by BCP-47 language tag, for example en or kn. Keep the official name unchanged.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "jurisdiction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "name"],
+      "properties": {
+        "level": {
+          "enum": ["central", "state", "union_territory"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state_or_ut_code": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "agriculture",
+        "education",
+        "employment",
+        "health",
+        "housing",
+        "social_security",
+        "women_and_child",
+        "financial_inclusion",
+        "entrepreneurship",
+        "skill_development",
+        "disability",
+        "other"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "benefits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description", "source_ids"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "type": ["number", "null"],
+            "minimum": 0
+          },
+          "currency": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z]{3}$"
+          },
+          "frequency": {
+            "type": ["string", "null"]
+          },
+          "source_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/sourceId"
+            }
+          }
+        }
+      }
+    },
+    "eligibility_rule_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+      }
+    },
+    "required_documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "source_ids"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notes": {
+            "type": ["string", "null"]
+          },
+          "source_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/sourceId"
+            }
+          }
+        }
+      }
+    },
+    "application_steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step_number", "instruction", "source_ids"],
+        "properties": {
+          "step_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "instruction": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": ["string", "null"],
+            "format": "uri"
+          },
+          "source_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/sourceId"
+            }
+          }
+        }
+      }
+    },
+    "official_portal_url": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "validity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effective_from": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "effective_until": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "last_application_date": {
+          "type": ["string", "null"],
+          "format": "date"
+        }
+      }
+    },
+    "source_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/sourceId"
+      }
+    },
+    "verification_status": {
+      "enum": [
+        "unverified",
+        "in_review",
+        "reviewed",
+        "needs_update",
+        "conflicting"
+      ]
+    },
+    "last_verified_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "reviewed_by": {
+      "type": ["string", "null"]
+    },
+    "record_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  },
+  "$defs": {
+    "sourceId": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+    }
+  }
+}
