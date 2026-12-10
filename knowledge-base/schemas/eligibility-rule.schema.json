@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://surakshasetu.example/schemas/eligibility-rule.schema.json",
+  "title": "SurakshaSetu Eligibility Rule",
+  "description": "A versioned, evidence-backed criterion evaluated by deterministic application code. This schema does not itself execute rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule_id",
+    "scheme_id",
+    "criterion_id",
+    "description",
+    "field",
+    "operator",
+    "expected_value",
+    "mandatory",
+    "source_ids",
+    "verification_status",
+    "rule_version"
+  ],
+  "properties": {
+    "rule_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+    },
+    "scheme_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+    },
+    "criterion_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "field": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,127}$",
+      "description": "Canonical applicant field name; must be defined in the eligibility evaluator's input contract."
+    },
+    "operator": {
+      "enum": [
+        "equals",
+        "not_equals",
+        "greater_than",
+        "greater_than_or_equal",
+        "less_than",
+        "less_than_or_equal",
+        "in",
+        "not_in",
+        "contains",
+        "is_true",
+        "is_false"
+      ]
+    },
+    "expected_value": {
+      "description": "Comparison value. The evaluator must validate type compatibility with the field and operator before evaluation.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "integer"},
+        {"type": "boolean"},
+        {"type": "array", "minItems": 1, "items": {}}
+      ]
+    },
+    "unit": {
+      "type": ["string", "null"]
+    },
+    "mandatory": {
+      "type": "boolean"
+    },
+    "effective_from": {
+      "type": ["string", "null"],
+      "format": "date"
+    },
+    "effective_until": {
+      "type": ["string", "null"],
+      "format": "date"
+    },
+    "source_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
+      }
+    },
+    "verification_status": {
+      "enum": [
+        "unverified",
+        "in_review",
+        "reviewed",
+        "needs_update",
+        "conflicting"
+      ]
+    },
+    "rule_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  }
+}
