@@ -1,0 +1,20 @@
+{
+  "source_id": "SRC-KA-0001",
+  "title": "Synthetic example guideline",
+  "url": "https://example.invalid/synthetic-guideline",
+  "publisher": "Synthetic Test Authority",
+  "source_type": "scheme_guideline",
+  "jurisdiction": {"level": "state", "name": "Karnataka", "state_or_ut_code": "KA"},
+  "published_at": null,
+  "effective_from": null,
+  "effective_until": null,
+  "retrieved_at": "2026-12-10T10:00:00+05:30",
+  "last_checked_at": null,
+  "language": "en",
+  "evidence_location": "Synthetic fixture; no real source evidence",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "Synthetic test data only. Not an official source.",
+  "supersedes_source_ids": []
+}
