@@ -1,0 +1,20 @@
+{
+  "rule_id": "RULE-KA-0003",
+  "scheme_id": "SCH-KA-0001",
+  "group_id": "RESIDENCY",
+  "group_operator": "any_of",
+  "criterion_id": "special_residency_exception",
+  "description": "Synthetic example of a complex condition not represented by the current operators.",
+  "field": "residency_exception",
+  "operator": "equals",
+  "expected_value": "special_case",
+  "unit": null,
+  "evaluation_support": "unsupported",
+  "unsupported_reason": "The fictional exception requires a multi-stage interpretation not represented by this atomic rule model.",
+  "effective_from": null,
+  "effective_until": null,
+  "source_ids": ["SRC-KA-0001"],
+  "verification_status": "unverified",
+  "rule_version": 1,
+  "notes": "Must produce unknown; synthetic fixture only."
+}
