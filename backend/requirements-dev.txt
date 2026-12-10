@@ -4,3 +4,4 @@
 # JSON Schema Draft 2020-12 validation, including non-GPL format checkers
 # required to validate the schemas' URI and date-time format declarations.
 jsonschema[format-nongpl]==4.26.0
+alembic==1.20.1
