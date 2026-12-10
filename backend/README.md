@@ -47,6 +47,36 @@ uvicorn app.main:app --reload
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - ReDoc: <http://127.0.0.1:8000/redoc>
 
+### Eligibility evaluation API
+
+`POST /api/v1/schemes/{scheme_id}/eligibility/evaluate` accepts the applicant
+JSON object directly as its body. For example, if a rule uses
+`applicant.age_years`, send `{"applicant":{"age_years":25}}`; there is no
+additional request envelope. Applicant data is evaluated in memory and is not
+persisted or returned.
+
+The endpoint is disabled by default. It returns `503` unless
+`ELIGIBILITY_API_ENABLED=true`, `ENVIRONMENT` is `development` or `test`, and
+both policy settings below are configured:
+
+```text
+ELIGIBILITY_MAX_SOURCE_AGE_DAYS=30
+ELIGIBILITY_MISSING_EFFECTIVE_DATE_POLICY=unknown
+ELIGIBILITY_EVALUATION_TIMEZONE=Asia/Kolkata
+```
+
+Choose the maximum age and missing-date policy explicitly for each environment;
+the application does not supply a freshness threshold. The API derives its
+evaluation date and timestamp from one server-side UTC clock read. A successful
+verification gate only permits deterministic rule aggregation; it does not
+prove eligibility or replace an official decision. Responses include gate
+issues and rule/source provenance, but not applicant or source-document data.
+
+The route uses existing database records only and performs reads without
+persisting applicant data. CORS allows only configured origins and is not an
+access-control mechanism. Authentication and rate limiting are required before
+any public exposure; this milestone does not add either.
+
 ## Test
 
 ```bash
