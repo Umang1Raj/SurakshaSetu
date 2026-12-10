@@ -1,0 +1,20 @@
+{
+  "rule_id": "RULE-KA-0001",
+  "scheme_id": "SCH-KA-0001",
+  "group_id": "APPLICANT_PROFILE",
+  "group_operator": "all_of",
+  "criterion_id": "minimum_age",
+  "description": "Synthetic condition: applicant is at least 18 years old.",
+  "field": "age_years",
+  "operator": "greater_than_or_equal",
+  "expected_value": 18,
+  "unit": "years",
+  "evaluation_support": "supported",
+  "unsupported_reason": null,
+  "effective_from": null,
+  "effective_until": null,
+  "source_ids": ["SRC-KA-0001"],
+  "verification_status": "unverified",
+  "rule_version": 1,
+  "notes": "Synthetic condition only."
+}
