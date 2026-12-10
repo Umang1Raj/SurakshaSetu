@@ -1,8 +1,10 @@
 # SurakshaSetu Knowledge Base
 
-This directory stores structured, source-backed government scheme information. It is the curated evidence layer used by discovery, deterministic eligibility evaluation, and later retrieval-augmented explanations.
+This directory stores structured, source-backed government scheme information for discovery and deterministic eligibility evaluation.
 
-**Important:** A record passing JSON Schema validation is structurally valid; it is not automatically factually correct or approved for public use.
+**JSON is the canonical storage format.** Schemas use JSON Schema Draft 2020-12. YAML is not a parallel source of truth.
+
+A record passing schema validation is only structurally valid; it is not automatically factually correct, current, or approved for public use.
 
 ## Directory layout
 
@@ -14,78 +16,96 @@ knowledge-base/
 │   ├── source.schema.json
 │   └── eligibility-rule.schema.json
 ├── schemes/
+│   └── SCH-KA-0001.json
 ├── sources/
-└── eligibility-rules/
+│   └── SRC-KA-0001.json
+├── eligibility-rules/
+│   └── RULE-KA-0001.json
+└── examples/
+    └── synthetic/
+        ├── schemes/
+        ├── sources/
+        └── eligibility-rules/
 ```
 
-## Record responsibilities
+Keep one record per JSON file. The filename must equal the record ID plus `.json`.
 
-| Record | Responsibility |
-|---|---|
-| Scheme | Public-facing scheme identity, jurisdiction, summary, benefits, documents, application steps, and references |
-| Source | Provenance for official documents and portals, including dates and evidence locations |
-| Eligibility rule | One versioned, deterministic criterion linked to a scheme and its supporting evidence |
+## Record responsibilities and identifiers
 
-Use the JSON Schemas in `schemas/` as the structural contract. Keep one record per JSON file and use stable IDs in filenames, for example `SCHEME-EXAMPLE-001.json`, `SRC-EXAMPLE-001.json`, and `RULE-EXAMPLE-001.json`.
+| Record | ID example | Responsibility |
+|---|---|---|
+| Scheme | `SCH-KA-0001` | Name, jurisdiction, categories, summary, benefits, documents, application steps, validity and linked IDs |
+| Source | `SRC-KA-0001` | Official evidence URL, publisher, jurisdiction, dates, evidence location and review metadata |
+| Eligibility condition | `RULE-KA-0001` | One atomic condition, its group, comparison and source provenance |
+
+IDs are stable, uppercase identifiers using letters, digits, dots, underscores or hyphens. A rule references its parent scheme using `scheme_id`. Scheme records list their rule IDs and source IDs. All references must resolve to records in this knowledge base.
+
+## Scheme categories and documents
+
+- Use `categories` (an array), not a single category. A scheme may belong to multiple supported categories.
+- Every document entry has `requirement_type`: `required`, `conditional`, or `optional`.
+- Conditional documents must explain the condition in `notes`; do not present them as universally required.
+
+## Eligibility condition grouping
+
+Each eligibility-rule JSON file represents one atomic condition.
+
+- Conditions with the same `group_id` belong to the same group within a scheme.
+- Every condition in a group must repeat the same `group_operator`.
+- `all_of`: every condition in that group must pass.
+- `any_of`: at least one condition in that group must pass.
+- **All groups belonging to a scheme are combined using AND.**
+- The old `mandatory` flag is removed. Group operators define the Boolean structure; there is no separate per-condition mandatory override.
+- `evaluation_support` is either `supported` or `unsupported`. Unsupported or unrepresentable complex conditions must produce `unknown`; never approximate them or silently omit them. If a group has an unsupported condition, apply three-valued logic conservatively: for `all_of`, a known failure makes the group false, otherwise unresolved conditions make it unknown; for `any_of`, a known pass makes the group true, otherwise unresolved conditions make it unknown. The scheme-level AND uses the same false-dominates-unknown rule.
+- Missing, ambiguous, malformed or unsupported applicant inputs produce `unknown`, not an assumed pass or fail.
+- Return per-condition and per-group outcomes, rule versions and source IDs.
 
 ## Evidence and verification policy
 
-1. Prefer the implementing ministry or department's official guidelines, government orders, notifications, and official scheme/application portals.
-2. National or state scheme directories can help discover schemes, but verify important facts against the implementing authority's current official material.
-3. Record the exact source URL, publisher, jurisdiction, retrieval timestamp, and the page, section, clause, or table supporting each extracted fact.
-4. Do not infer missing values. Use an explicit unknown/unspecified state in application logic; do not manufacture a value to satisfy a required field.
-5. A scheme must not be marked `reviewed` until its key facts and linked sources have been checked by a reviewer.
-6. Re-check time-sensitive details such as application windows, benefit amounts, income limits, and document lists. Mark records `needs_update`, `superseded`, or `conflicting` when appropriate.
-7. Keep the original official wording available. Translations are display aids and should be reviewed; they must not silently change conditions, amounts, dates, or legal meaning.
+1. Prefer implementing ministry/department guidelines, government orders, notifications and official scheme/application portals.
+2. Directories can help discover schemes, but important facts must be checked against current material from the implementing authority.
+3. Record source URL, publisher, jurisdiction, retrieval timestamp, last checked timestamp and the page, section, clause or table supporting the fact.
+4. Keep official wording separate from reviewed translations. A translation must not change legal meaning, limits, amounts or dates.
+5. Do not infer missing values or dates. Use null where the schema permits it and make the evaluator return unknown when evidence is insufficient.
+6. Re-check time-sensitive details. Mark outdated or conflicting material accordingly.
 
-## Identifier and linking conventions
+## Eligibility evaluation gate
 
-- IDs are stable, uppercase identifiers using letters, digits, dots, underscores, or hyphens.
-- Every ID referenced by another record must resolve to an existing record.
-- A scheme's `source_ids` list contains sources supporting the record as a whole.
-- Benefit, document, and application-step entries also carry their own `source_ids` so individual claims can be traced.
-- Each eligibility rule references its parent `scheme_id` and at least one supporting `source_id`.
-- Do not reuse an ID for a different scheme, source, or rule.
+**Eligibility evaluation requires a scheme record with `verification_status: reviewed`, every applicable rule record with `verification_status: reviewed`, and all supporting source records with `verification_status: verified` and current validity.** The evaluator must also check that the scheme/rules are effective on the requested evaluation date and that supporting sources have not expired, been superseded, or become conflicting/unavailable. If any gate fails, do not return an authoritative eligible/ineligible decision; return `unknown` with the reason and relevant source IDs.
 
-## Eligibility evaluation contract
+A source marked verified must have non-null `reviewed_at` and `reviewed_by`. The source's `last_checked_at` and effective dates are used by the backend's freshness policy; schema validation alone cannot determine whether a source is still current.
 
-The JSON Schema describes rule data; it does not execute the rule. The backend must implement and test the evaluator.
+The JSON Schema describes data, not execution. The backend must implement and test the grouped evaluator. AI may translate or explain a result but must never change the deterministic outcome or invent a condition.
 
-- Evaluate only rules with reviewed status and dates valid for the requested evaluation date.
-- Validate applicant input types and allowed values before comparing.
-- Missing, ambiguous, malformed, or unsupported inputs produce `unknown`, not a guessed pass or fail.
-- A verified failed mandatory criterion produces an `ineligible` result.
-- Return `eligible` only when every applicable mandatory criterion is verified and satisfied.
-- Return per-criterion outcomes, explanations, rule versions, and source IDs.
-- AI may translate or explain the result, but must never change the evaluator's outcome or invent a criterion.
+## Cross-file validation
 
-The API contract uses three outcomes: `eligible`, `ineligible`, and `unknown`.
+Run from the repository root:
 
-## Dates and timestamps
+```bash
+python -m pip install jsonschema
+python scripts/validate_knowledge_base.py
+```
 
-- Use ISO 8601 dates (`YYYY-MM-DD`) for publication/effective dates.
-- Use ISO 8601 timestamps with a timezone for retrieval and review timestamps, for example `2026-12-10T10:00:00+05:30`.
-- Distinguish publication date, effective date, retrieval date, and last verification date. They are not interchangeable.
-- If an official source does not state a date, keep it null rather than estimating it.
+The validator checks all three Draft 2020-12 schemas, each JSON record, filename/ID agreement, scheme-to-rule and scheme-to-source links, rule-to-scheme links, nested benefit/document/application-step source links, rule source links, and consistent operators within each group. It fails on dangling references or mismatched group operators. The synthetic fixtures are structural/integrity tests only; they are deliberately unverified and must never be used to make real eligibility decisions.
 
 ## Review workflow
 
-1. Discover a scheme from an official government directory or department portal.
-2. Locate the implementing authority's current guidelines or notification.
-3. Create source records and capture evidence locations.
-4. Draft the scheme record and eligibility rules using only supported facts.
-5. Validate JSON against the schemas and check all cross-record IDs.
-6. Have another team member review source authority, jurisdiction, effective dates, translations, and rule interpretation.
-7. Update verification statuses only after review; record review date and reviewer.
-8. Submit a focused pull request with source links, test evidence, known gaps, and the changes made.
+1. Discover a scheme, then locate the implementing authority's current official guidelines or notification.
+2. Create source records and capture exact evidence locations.
+3. Draft scheme and atomic eligibility-condition records using only supported facts.
+4. Validate individual records and all cross-file references with the command above.
+5. Have a second team member review authority, jurisdiction, dates, translations and rule interpretation.
+6. Set source status to verified and scheme/rule status to reviewed only after the evidence review is complete; record who reviewed it and when.
+7. Submit a focused pull request with official source links, validation output, tests and known gaps.
 
-## Privacy and repository hygiene
+## Dates, privacy and repository hygiene
 
-- Store scheme facts, not real citizen profiles or application documents.
-- Do not commit Aadhaar numbers, phone numbers, addresses, bank details, credentials, API keys, or other personal data.
-- Use synthetic examples in tests and documentation.
-- Do not store downloaded government PDFs or large datasets unless the team has explicitly reviewed licensing, size, and repository policy. Prefer stable official URLs and precise evidence references.
+- Use ISO 8601 dates (`YYYY-MM-DD`) and timezone-aware ISO 8601 timestamps.
+- Distinguish publication, effective, retrieval, last-checked and reviewed timestamps.
+- Store scheme facts, not citizen profiles or application documents. Never commit Aadhaar numbers, phone numbers, addresses, bank details, credentials, API keys or other personal data.
+- Use synthetic examples in tests. Do not add real scheme facts until they are checked against official sources.
+- Prefer stable official URLs and precise evidence references over committing large downloaded documents.
 
 ## Current status
 
-The schemas define the initial proposed data contract. No scheme records are verified merely by the presence of these schemas. The team should review this contract before bulk data entry or implementation of the eligibility evaluator.
+The schemas and synthetic fixtures define the proposed shared data contract. Synthetic records are intentionally unverified. No real scheme facts are included or approved by these examples.
