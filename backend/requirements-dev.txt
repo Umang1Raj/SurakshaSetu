@@ -1,0 +1,5 @@
+# Include the backend runtime and test dependencies.
+-r requirements.txt
+
+# JSON Schema Draft 2020-12 validation for the knowledge-base contract.
+jsonschema==4.26.0
