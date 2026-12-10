@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://surakshasetu.example/schemas/source.schema.json",
+  "title": "SurakshaSetu Evidence Source",
+  "description": "Provenance record for an official scheme source and its review history.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source_id", "title", "url", "publisher", "source_type", "jurisdiction", "retrieved_at", "verification_status", "reviewed_at", "reviewed_by"],
+  "properties": {
+    "source_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "title": {"type": "string", "minLength": 1},
+    "url": {"type": "string", "format": "uri"},
+    "publisher": {"type": "string", "minLength": 1},
+    "source_type": {"enum": ["scheme_guideline", "government_order", "official_notification", "official_scheme_portal", "department_page", "application_portal", "official_faq", "other_official"]},
+    "jurisdiction": {
+      "type": "object", "additionalProperties": false, "required": ["level", "name"],
+      "properties": {
+        "level": {"enum": ["central", "state", "union_territory"]},
+        "name": {"type": "string", "minLength": 1},
+        "state_or_ut_code": {"type": ["string", "null"]}
+      }
+    },
+    "published_at": {"type": ["string", "null"], "format": "date"},
+    "effective_from": {"type": ["string", "null"], "format": "date"},
+    "effective_until": {"type": ["string", "null"], "format": "date"},
+    "retrieved_at": {"type": "string", "format": "date-time"},
+    "last_checked_at": {"type": ["string", "null"], "format": "date-time"},
+    "language": {"type": ["string", "null"], "description": "Prefer a BCP-47 language tag such as en or kn."},
+    "evidence_location": {"type": ["string", "null"], "description": "Page, section, paragraph, table, or clause supporting the fact."},
+    "verification_status": {"enum": ["unverified", "in_review", "verified", "unavailable", "superseded", "conflicting"]},
+    "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+    "reviewed_by": {"type": ["string", "null"]},
+    "review_notes": {"type": ["string", "null"]},
+    "supersedes_source_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"verification_status": {"const": "verified"}}, "required": ["verification_status"]},
+      "then": {"properties": {"reviewed_at": {"type": "string", "format": "date-time"}, "reviewed_by": {"type": "string", "minLength": 1}}, "required": ["reviewed_at", "reviewed_by"]}
+    }
+  ]
+}

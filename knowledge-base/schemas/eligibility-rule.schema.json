@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://surakshasetu.example/schemas/eligibility-rule.schema.json",
+  "title": "SurakshaSetu Eligibility Condition",
+  "description": "One atomic, source-backed condition in a named group. All groups for a scheme are combined using AND.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rule_id", "scheme_id", "group_id", "group_operator", "criterion_id", "description", "field", "field_type", "operator", "expected_value", "evaluation_support", "source_ids", "verification_status", "reviewed_at", "reviewed_by", "rule_version"],
+  "properties": {
+    "rule_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "scheme_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "group_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{1,63}$"},
+    "group_operator": {"enum": ["all_of", "any_of"], "description": "Must be identical on all conditions in this group. All groups are combined using AND."},
+    "criterion_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "description": {"type": "string", "minLength": 1},
+    "field": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,127}$"},
+    "field_type": {
+      "enum": ["string", "number", "integer", "boolean", "string_array", "number_array", "integer_array"],
+      "description": "Declared JSON type of the applicant field. The backend must also check the actual applicant value against this type without coercion."
+    },
+    "operator": {"enum": ["equals", "not_equals", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "in", "not_in", "contains", "is_true", "is_false"]},
+    "expected_value": {
+      "description": "Typed comparison value. Operator-specific constraints below reject incompatible configurations.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "boolean"},
+        {"type": "array", "minItems": 1, "items": {}}
+      ]
+    },
+    "unit": {"type": ["string", "null"]},
+    "evaluation_support": {"enum": ["supported", "unsupported"], "description": "Unsupported conditions must evaluate to unknown; never approximate them."},
+    "unsupported_reason": {"type": ["string", "null"]},
+    "effective_from": {"type": ["string", "null"], "format": "date"},
+    "effective_until": {"type": ["string", "null"], "format": "date"},
+    "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}},
+    "verification_status": {"enum": ["unverified", "in_review", "reviewed", "needs_update", "conflicting"]},
+    "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+    "reviewed_by": {"type": ["string", "null"]},
+    "rule_version": {"type": "integer", "minimum": 1},
+    "notes": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"evaluation_support": {"const": "unsupported"}}, "required": ["evaluation_support"]},
+      "then": {"properties": {"unsupported_reason": {"type": "string", "minLength": 1}}, "required": ["unsupported_reason"]}
+    },
+    {
+      "if": {"properties": {"verification_status": {"const": "reviewed"}}, "required": ["verification_status"]},
+      "then": {
+        "properties": {
+          "reviewed_at": {"type": "string", "format": "date-time"},
+          "reviewed_by": {"type": "string", "minLength": 1}
+        },
+        "required": ["reviewed_at", "reviewed_by"]
+      }
+    },
+    {
+      "if": {"properties": {"operator": {"enum": ["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"]}}, "required": ["operator"]},
+      "then": {
+        "oneOf": [
+          {"properties": {"field_type": {"const": "number"}, "expected_value": {"type": "number"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "integer"}, "expected_value": {"type": "integer"}}, "required": ["field_type", "expected_value"]}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"operator": {"enum": ["equals", "not_equals"]}}, "required": ["operator"]},
+      "then": {
+        "oneOf": [
+          {"properties": {"field_type": {"const": "string"}, "expected_value": {"type": "string"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "number"}, "expected_value": {"type": "number"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "integer"}, "expected_value": {"type": "integer"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "boolean"}, "expected_value": {"type": "boolean"}}, "required": ["field_type", "expected_value"]}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"operator": {"enum": ["in", "not_in"]}}, "required": ["operator"]},
+      "then": {
+        "oneOf": [
+          {"properties": {"field_type": {"const": "string"}, "expected_value": {"type": "array", "minItems": 1, "items": {"type": "string"}}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "number"}, "expected_value": {"type": "array", "minItems": 1, "items": {"type": "number"}}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "integer"}, "expected_value": {"type": "array", "minItems": 1, "items": {"type": "integer"}}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "boolean"}, "expected_value": {"type": "array", "minItems": 1, "items": {"type": "boolean"}}}, "required": ["field_type", "expected_value"]}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"operator": {"const": "contains"}}, "required": ["operator"]},
+      "then": {
+        "oneOf": [
+          {"properties": {"field_type": {"const": "string"}, "expected_value": {"type": "string"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "string_array"}, "expected_value": {"type": "string"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "number_array"}, "expected_value": {"type": "number"}}, "required": ["field_type", "expected_value"]},
+          {"properties": {"field_type": {"const": "integer_array"}, "expected_value": {"type": "integer"}}, "required": ["field_type", "expected_value"]}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"operator": {"const": "is_true"}}, "required": ["operator"]},
+      "then": {"properties": {"field_type": {"const": "boolean"}, "expected_value": {"const": true}}, "required": ["field_type", "expected_value"]}
+    },
+    {
+      "if": {"properties": {"operator": {"const": "is_false"}}, "required": ["operator"]},
+      "then": {"properties": {"field_type": {"const": "boolean"}, "expected_value": {"const": false}}, "required": ["field_type", "expected_value"]}
+    }
+  ]
+}
