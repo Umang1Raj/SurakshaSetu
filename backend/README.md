@@ -110,3 +110,18 @@ SQLite file, set `DATABASE_URL`, for example:
 ```bash
 DATABASE_URL=sqlite:////absolute/path/to/surakshaSetu.db alembic upgrade head
 ```
+
+### Knowledge-base import dry-run
+
+From `backend/` with the environment active, compare validated production
+records against the migrated local database without writing changes:
+
+```bash
+python -m app.cli.import_knowledge_base --dry-run
+python -m app.cli.import_knowledge_base --dry-run --knowledge-base-dir /path/to/knowledge-base
+```
+
+The command requires an existing SQLite database at the Alembic head revision.
+If initialization is needed, run `alembic upgrade head` explicitly first. The
+dry-run reads the database in SQLite read-only mode and reports planned creates,
+updates and unchanged records; it has no apply mode.
