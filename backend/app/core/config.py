@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     eligibility_max_source_age_days: int | None = Field(default=None, ge=1)
     eligibility_missing_effective_date_policy: Literal["unknown", "unbounded"] | None = None
     eligibility_evaluation_timezone: str = "Asia/Kolkata"
+    scheme_search_cursor_secret: SecretStr | None = None
 
     @field_validator("cors_allowed_origins")
     @classmethod
@@ -58,6 +59,13 @@ class Settings(BaseSettings):
             ZoneInfo(value)
         except (ValueError, ZoneInfoNotFoundError) as error:
             raise ValueError("eligibility_evaluation_timezone must be a valid IANA timezone") from error
+        return value
+
+    @field_validator("scheme_search_cursor_secret")
+    @classmethod
+    def validate_scheme_search_cursor_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().encode("utf-8")) < 32:
+            raise ValueError("scheme_search_cursor_secret must contain at least 32 bytes")
         return value
 
     model_config = SettingsConfigDict(

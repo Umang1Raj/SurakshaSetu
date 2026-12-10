@@ -1,17 +1,61 @@
-# API Contracts (Proposal)
+# API Contracts
 
-Examples are design contracts, not deployed endpoints. Use JSON over HTTP and version routes (e.g. `/api/v1`). Stable errors may look like `{"error":{"code":"invalid_request","message":"...","request_id":"..."}}`; never include stack traces or sensitive values.
+Use JSON over HTTP and version routes (e.g. `/api/v1`). Stable errors have the form `{"error":{"code":"invalid_request","message":"...","request_id":"..."}}`; never include stack traces or sensitive values.
 
-## Scheme discovery — `POST /api/v1/schemes/search`
-Request:
+## Scheme search — `POST /api/v1/schemes/search`
+
+The request is a strict JSON object. All properties are optional; defaults are `language: "en"` and `limit: 10`.
+
 ```json
-{"query":"support for a student","jurisdiction":{"state":"Karnataka"},"categories":["education"],"language":"en","limit":10}
+{"query":"student support","jurisdiction":{"level":"state","name":"Karnataka","state_or_ut_code":"KA"},"categories":["education","skill_development"],"language":"en","limit":10,"cursor":null}
 ```
+
+- `query`: optional trimmed substring, at most 200 characters. Matching is case-insensitive across scheme name, official name, and summary for SQLite's supported text behavior. This is lexical substring search; it does not use semantic search, embeddings, or an LLM. SQLite's built-in `lower()` performs ASCII case conversion only unless SQLite is built with the ICU extension; this API does not provide full Unicode case folding.
+- `jurisdiction`: optional object. Any supplied fields are combined with AND; accepted keys are canonical `level` (`central`, `state`, `union_territory`), `name`, and `state_or_ut_code`. At least one field is required when the object is present.
+- `categories`: optional unique array of canonical category values. A scheme matches when it has **any** requested category.
+- `language`: optional language tag. `name` uses the exact matching scheme translation when present, otherwise the canonical name.
+- `limit`: integer from 1 through 50.
+- `cursor`: opaque URL-safe Base64 cursor from a previous response. Its canonical JSON envelope contains a payload (`version`, `after`, `filters`, `language`, `limit`) and an HMAC-SHA256 signature over that complete payload. The filter fingerprint covers the normalized query, jurisdiction, categories, language, and page size. Cursors are signed for integrity, not encrypted; do not put confidential data in them. Reuse with changed search fields or page size is rejected with HTTP 400. The anchor is a `scheme_id`; pagination uses a `scheme_id` keyset, not an offset.
+
+Configure `SCHEME_SEARCH_CURSOR_SECRET` as a stable, randomly generated secret of at least 32 bytes. Use the same value across workers and restarts. It has no default; search returns a sanitized HTTP 503 until configured.
+
 Response:
+
 ```json
-{"items":[{"scheme_id":"example-id","name":"Illustrative record","jurisdiction":{"level":"state","name":"Karnataka"},"summary":"Catalog summary","verification_status":"unverified","sources":[{"source_id":"src-1","title":"Official source","url":"https://example.gov.in/","retrieved_at":"2026-01-01"}]}],"next_cursor":null}
+{"items":[{"scheme_id":"SCH-KA-0001","name":"Localized or canonical scheme name","official_name":null,"jurisdiction":{"level":"state","name":"Karnataka","state_or_ut_code":"KA"},"categories":["education"],"summary":"Catalog summary","verification_status":"reviewed","sources":[{"source_id":"SRC-KA-0001","title":"Official source title","url":"https://example.gov.in/scheme","verification_status":"verified"}],"missing_source_ids":[]}],"next_cursor":null}
 ```
-Examples are illustrative, not scheme facts.
+
+`items` is empty when no records match. Items and source references are ordered deterministically. Missing source references are listed, never fabricated. Source verification status is preserved, including unverified and conflicting sources. Search returns only concise references; use the details endpoint for complete provenance.
+
+## Scheme details — `GET /api/v1/schemes/{scheme_id}`
+
+Returns the stored scheme identity and public content, nested benefits, required documents and application steps, eligibility criteria explicitly referenced by the scheme, validity and verification metadata, plus all available referenced sources. `missing_rule_ids` and `missing_source_ids` explicitly list references with no matching rule for this scheme or no source record. Unreferenced rule rows and rules associated with another scheme are not returned as criteria. A missing scheme returns HTTP 404.
+
+Eligibility criteria include the rule and criterion IDs, description, applicant field and type, operator and expected value, unit, evaluation support, verification status, effective dates, and source IDs. Source details include title, URL, publisher, source type, jurisdiction, publication/effective dates, retrieval/check timestamps, language, evidence location, and verification status. Reviewer identities, reviewer notes, source review notes, and internal account identifiers are not returned.
+
+```json
+{
+  "scheme_id":"SCH-KA-0001",
+  "name":"Canonical scheme name",
+  "official_name":null,
+  "jurisdiction":{"level":"state","name":"Karnataka","state_or_ut_code":"KA"},
+  "categories":["education"],
+  "summary":"Catalog summary",
+  "benefits":[],
+  "eligibility_criteria":[],
+  "missing_rule_ids":[],
+  "required_documents":[],
+  "application_steps":[],
+  "official_portal_url":null,
+  "validity":{"effective_from":null,"effective_until":null,"last_application_date":null},
+  "verification_status":"unverified",
+  "last_verified_at":null,
+  "sources":[],
+  "missing_source_ids":[]
+}
+```
+
+The following contracts are planned interfaces, not deployed endpoints.
 
 ## Eligibility — `POST /api/v1/eligibility/check`
 Request: `{"scheme_id":"example-id","answers":{"age_years":19,"state":"Karnataka"},"language":"en"}`
@@ -40,7 +84,3 @@ Users can correct transcripts.
 Request: `{"text":"Your result is unknown until a detail is confirmed.","language":"hi","voice":"default"}`
 Response: `{"audio_url":"/api/v1/audio/temporary-id","language":"hi","expires_at":"2026-01-01T00:00:00Z"}`
 Audio is short-lived and not retained by default.
-
-## Scheme retrieval — `GET /api/v1/schemes/{scheme_id}`
-Response: `{"scheme_id":"example-id","name":"Illustrative record","benefits":[],"eligibility":[],"required_documents":[],"application_steps":[],"verification_status":"unverified","sources":[],"last_reviewed_at":null}`
-Return provenance and verification state with fact-dependent responses.

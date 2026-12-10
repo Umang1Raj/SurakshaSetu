@@ -8,9 +8,9 @@ them inside it. The transaction context then rolls back the whole unit of work.
 
 from __future__ import annotations
 
-from typing import TypeVar
+from typing import Sequence, TypeVar
 
-from sqlalchemy import Select, func, or_, select, text
+from sqlalchemy import Select, exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -137,6 +137,64 @@ class SchemeRepository:
         ).all()
         return [SchemeRecord.model_validate(row.payload) for row in rows]
 
+    def search(
+        self,
+        *,
+        query: str | None = None,
+        jurisdiction_level: str | None = None,
+        jurisdiction_name: str | None = None,
+        state_or_ut_code: str | None = None,
+        categories: Sequence[str] | None = None,
+        after_scheme_id: str | None = None,
+        limit: int = 51,
+    ) -> list[SchemeRecord]:
+        """Search catalog records with ANDed jurisdiction filters and keyset paging.
+
+        Text matching is case-insensitive substring matching over the canonical
+        name, official_name, and summary values. Ordering is always scheme_id.
+        """
+        if not 1 <= limit <= 51:
+            raise InvalidPagination("search limit must be between 1 and 51.")
+
+        statement: Select[tuple[SchemeORM]] = select(SchemeORM)
+        if query:
+            needle = query.casefold().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{needle}%"
+            official_name = func.json_extract(SchemeORM.payload, "$.official_name")
+            summary = func.json_extract(SchemeORM.payload, "$.summary")
+            statement = statement.where(
+                or_(
+                    func.lower(SchemeORM.name).like(pattern, escape="\\"),
+                    func.lower(func.coalesce(official_name, "")).like(pattern, escape="\\"),
+                    func.lower(func.coalesce(summary, "")).like(pattern, escape="\\"),
+                )
+            )
+        if jurisdiction_level is not None:
+            statement = statement.where(SchemeORM.jurisdiction_level == jurisdiction_level)
+        if jurisdiction_name is not None:
+            statement = statement.where(
+                func.lower(SchemeORM.jurisdiction_name) == jurisdiction_name.casefold()
+            )
+        if state_or_ut_code is not None:
+            statement = statement.where(
+                func.lower(SchemeORM.state_or_ut_code) == state_or_ut_code.casefold()
+            )
+        if categories:
+            category_items = func.json_each(SchemeORM.categories).table_valued("key", "value")
+            category_match = exists(
+                select(1)
+                .select_from(category_items)
+                .where(category_items.c.value.in_(list(categories)))
+            )
+            statement = statement.where(category_match)
+        if after_scheme_id is not None:
+            statement = statement.where(SchemeORM.scheme_id > after_scheme_id)
+
+        rows = self.session.scalars(
+            statement.order_by(SchemeORM.scheme_id).limit(limit)
+        ).all()
+        return [SchemeRecord.model_validate(row.payload) for row in rows]
+
     def update(self, record: SchemeRecord) -> SchemeRecord:
         row = self.session.get(SchemeORM, record.scheme_id)
         if row is None:
@@ -194,6 +252,22 @@ class SourceRepository:
             select(SourceORM).order_by(SourceORM.source_id).offset(offset).limit(limit)
         ).all()
         return [SourceRecord.model_validate(row.payload) for row in rows]
+
+    def get_many(self, source_ids: Sequence[str]) -> list[SourceRecord]:
+        """Load matching sources in one parameterized query and deterministic order."""
+        ids = sorted(set(source_ids))
+        if not ids:
+            return []
+        rows = self.session.scalars(
+            select(SourceORM)
+            .where(SourceORM.source_id.in_(ids))
+            .order_by(SourceORM.source_id)
+        ).all()
+        return [SourceRecord.model_validate(row.payload) for row in rows]
+
+    def list_by_ids(self, source_ids: Sequence[str]) -> list[SourceRecord]:
+        """Backward-compatible alias for :meth:`get_many`."""
+        return self.get_many(source_ids)
 
     def update(self, record: SourceRecord) -> SourceRecord:
         row = self.session.get(SourceORM, record.source_id)

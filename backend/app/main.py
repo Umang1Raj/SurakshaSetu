@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.eligibility import router as eligibility_router
 from app.api.routes.health import router as health_router
+from app.api.routes.schemes import router as schemes_router
 from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers
 
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_exception_handlers(application)
     application.include_router(health_router, prefix=runtime_settings.api_v1_prefix)
     application.include_router(eligibility_router, prefix=runtime_settings.api_v1_prefix)
+    application.include_router(schemes_router, prefix=runtime_settings.api_v1_prefix)
     return application
 
 
