@@ -1,107 +1,38 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://surakshasetu.example/schemas/eligibility-rule.schema.json",
-  "title": "SurakshaSetu Eligibility Rule",
-  "description": "A versioned, evidence-backed criterion evaluated by deterministic application code. This schema does not itself execute rules.",
+  "title": "SurakshaSetu Eligibility Condition",
+  "description": "One atomic, source-backed condition in a named group. All groups for a scheme are combined using AND.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "rule_id",
-    "scheme_id",
-    "criterion_id",
-    "description",
-    "field",
-    "operator",
-    "expected_value",
-    "mandatory",
-    "source_ids",
-    "verification_status",
-    "rule_version"
-  ],
+  "required": ["rule_id", "scheme_id", "group_id", "group_operator", "criterion_id", "description", "field", "operator", "expected_value", "evaluation_support", "source_ids", "verification_status", "rule_version"],
   "properties": {
-    "rule_id": {
-      "type": "string",
-      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
-    },
-    "scheme_id": {
-      "type": "string",
-      "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
-    },
-    "criterion_id": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{1,63}$"
-    },
-    "description": {
-      "type": "string",
-      "minLength": 1
-    },
-    "field": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_.]{0,127}$",
-      "description": "Canonical applicant field name; must be defined in the eligibility evaluator's input contract."
-    },
-    "operator": {
-      "enum": [
-        "equals",
-        "not_equals",
-        "greater_than",
-        "greater_than_or_equal",
-        "less_than",
-        "less_than_or_equal",
-        "in",
-        "not_in",
-        "contains",
-        "is_true",
-        "is_false"
-      ]
-    },
+    "rule_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "scheme_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "group_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{1,63}$", "description": "Conditions with the same group_id belong to one group within the scheme."},
+    "group_operator": {"enum": ["all_of", "any_of"], "description": "Must be identical on every condition sharing a group_id. All groups are combined with AND."},
+    "criterion_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "description": {"type": "string", "minLength": 1},
+    "field": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,127}$", "description": "Canonical applicant field defined by the backend input contract."},
+    "operator": {"enum": ["equals", "not_equals", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "in", "not_in", "contains", "is_true", "is_false"]},
     "expected_value": {
-      "description": "Comparison value. The evaluator must validate type compatibility with the field and operator before evaluation.",
-      "oneOf": [
-        {"type": "string"},
-        {"type": "number"},
-        {"type": "boolean"},
-        {"type": "array", "minItems": 1, "items": {}}
-      ]
+      "description": "Comparison value; backend must validate type compatibility with field and operator.",
+      "oneOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "array", "minItems": 1, "items": {}}]
     },
-    "unit": {
-      "type": ["string", "null"]
-    },
-    "mandatory": {
-      "type": "boolean"
-    },
-    "effective_from": {
-      "type": ["string", "null"],
-      "format": "date"
-    },
-    "effective_until": {
-      "type": ["string", "null"],
-      "format": "date"
-    },
-    "source_ids": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"
-      }
-    },
-    "verification_status": {
-      "enum": [
-        "unverified",
-        "in_review",
-        "reviewed",
-        "needs_update",
-        "conflicting"
-      ]
-    },
-    "rule_version": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "notes": {
-      "type": ["string", "null"]
+    "unit": {"type": ["string", "null"]},
+    "evaluation_support": {"enum": ["supported", "unsupported"], "description": "Unsupported conditions must evaluate to unknown; do not approximate them."},
+    "unsupported_reason": {"type": ["string", "null"]},
+    "effective_from": {"type": ["string", "null"], "format": "date"},
+    "effective_until": {"type": ["string", "null"], "format": "date"},
+    "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}},
+    "verification_status": {"enum": ["unverified", "in_review", "reviewed", "needs_update", "conflicting"]},
+    "rule_version": {"type": "integer", "minimum": 1},
+    "notes": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"evaluation_support": {"const": "unsupported"}}, "required": ["evaluation_support"]},
+      "then": {"properties": {"unsupported_reason": {"type": "string", "minLength": 1}}, "required": ["unsupported_reason"]}
     }
-  }
+  ]
 }
