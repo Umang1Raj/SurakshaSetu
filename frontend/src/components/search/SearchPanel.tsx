@@ -1,15 +1,18 @@
 import { ArrowRight, Search, SlidersHorizontal } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { type FormEvent } from 'react'
 
-export function SearchPanel() {
-  const [query, setQuery] = useState('')
-  const [message, setMessage] = useState('')
+interface SearchPanelProps {
+  query: string
+  loading: boolean
+  error: string | null
+  onQueryChange: (query: string) => void
+  onSearch: (query: string) => void
+}
 
+export function SearchPanel({ query, loading, error, onQueryChange, onSearch }: SearchPanelProps) {
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setMessage(query.trim()
-      ? 'Scheme search is being prepared. Results will appear here when the catalog service is available.'
-      : 'Enter a goal or need to prepare your search.')
+    if (!loading) onSearch(query.trim())
   }
 
   return (
@@ -24,16 +27,25 @@ export function SearchPanel() {
         <input
           id="benefit-search"
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setMessage('') }}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
           placeholder="e.g. support for my child’s education"
         />
-        <button className="search-submit" type="submit">Explore <ArrowRight size={17} /></button>
+        <button className="search-submit" type="submit" disabled={loading}>
+          {loading ? 'Searching…' : 'Explore'} <ArrowRight size={17} />
+        </button>
       </form>
       <div className="search-footnote">
-        <span><SlidersHorizontal size={14} /> You can browse by category below</span>
-        <span className="not-live-label"><span /> Search results not yet available</span>
+        <span><SlidersHorizontal size={14} /> Search or browse the scheme catalog</span>
+        <span className="search-privacy-note">Use general terms; no personal details needed</span>
       </div>
-      {message && <p className="form-message" role="status" aria-label="Search message">{message}</p>}
+      {loading && <p className="form-message" role="status">Searching the scheme catalog…</p>}
+      {error && <p className="discovery-error" role="alert">{error}</p>}
     </section>
   )
 }

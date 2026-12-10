@@ -1,6 +1,224 @@
 import type { HealthResponse } from '../types/health'
+import type {
+  ApplicationStep,
+  Benefit,
+  EligibilityFieldType,
+  EligibilityRuleOperator,
+  EvaluationSupport,
+  EligibilityCriterion,
+  Jurisdiction,
+  RequiredDocument,
+  RuleVerificationStatus,
+  SchemeCategory,
+  SchemeDetails,
+  SchemeSearchItem,
+  SchemeSearchRequest,
+  SchemeSearchResponse,
+  SchemeSourceDetails,
+  SchemeSourceReference,
+  SourceType,
+} from '../types/schemes'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly kind: 'http' | 'network' | 'contract' = 'http') {
+    super(apiErrorMessage(status, kind))
+    this.name = 'ApiError'
+  }
+}
+
+function apiErrorMessage(status: number, kind: ApiError['kind']): string {
+  if (kind === 'network') return 'We could not connect to scheme services. Check your connection and try again.'
+  if (kind === 'contract') return 'Scheme information could not be read right now. Please try again later.'
+  if (status === 400) return 'That search could not be completed. Review your search and try again.'
+  if (status === 404) return 'This scheme is no longer available. Return to the results and choose another scheme.'
+  if (status === 503) return 'Scheme discovery is temporarily unavailable. Please try again later.'
+  return 'We could not load scheme information right now. Please try again later.'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || isString(value)
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString)
+}
+
+function isOneOf<const Values extends readonly string[]>(value: unknown, values: Values): value is Values[number] {
+  return typeof value === 'string' && values.includes(value)
+}
+
+const categories = [
+  'agriculture', 'education', 'employment', 'health', 'housing', 'social_security',
+  'women_and_child', 'financial_inclusion', 'entrepreneurship', 'skill_development',
+  'disability', 'rural_development', 'other',
+] as const satisfies readonly SchemeCategory[]
+const schemeStatuses = ['unverified', 'in_review', 'reviewed', 'needs_update', 'conflicting'] as const
+const sourceStatuses = ['unverified', 'verified', 'unavailable', 'superseded', 'conflicting'] as const
+const eligibilityFieldTypes = ['string', 'number', 'integer', 'boolean', 'string_array', 'number_array', 'integer_array'] as const satisfies readonly EligibilityFieldType[]
+const eligibilityOperators = [
+  'equals', 'not_equals', 'greater_than', 'greater_than_or_equal', 'less_than', 'less_than_or_equal',
+  'in', 'not_in', 'contains', 'is_true', 'is_false',
+] as const satisfies readonly EligibilityRuleOperator[]
+const evaluationSupports = ['supported', 'unsupported'] as const satisfies readonly EvaluationSupport[]
+const ruleStatuses = ['unverified', 'in_review', 'reviewed', 'needs_update', 'conflicting'] as const satisfies readonly RuleVerificationStatus[]
+const sourceTypes = [
+  'scheme_guideline', 'government_order', 'official_notification', 'official_scheme_portal',
+  'department_page', 'application_portal', 'official_faq', 'other_official',
+] as const satisfies readonly SourceType[]
+
+function isJurisdiction(value: unknown): value is Jurisdiction {
+  return isRecord(value)
+    && isOneOf(value.level, ['central', 'state', 'union_territory'])
+    && isString(value.name)
+    && isNullableString(value.state_or_ut_code)
+}
+
+function isSourceReference(value: unknown): value is SchemeSourceReference {
+  return isRecord(value)
+    && isString(value.source_id)
+    && isString(value.title)
+    && isString(value.url)
+    && isOneOf(value.verification_status, sourceStatuses)
+}
+
+function isSearchItem(value: unknown): value is SchemeSearchItem {
+  return isRecord(value)
+    && isString(value.scheme_id)
+    && isString(value.name)
+    && isNullableString(value.official_name)
+    && isJurisdiction(value.jurisdiction)
+    && Array.isArray(value.categories) && value.categories.every((category) => isOneOf(category, categories))
+    && isString(value.summary)
+    && isOneOf(value.verification_status, schemeStatuses)
+    && Array.isArray(value.sources) && value.sources.every(isSourceReference)
+    && isStringArray(value.missing_source_ids)
+}
+
+function isSearchResponse(value: unknown): value is SchemeSearchResponse {
+  return isRecord(value)
+    && Array.isArray(value.items) && value.items.every(isSearchItem)
+    && isNullableString(value.next_cursor)
+}
+
+function isBenefit(value: unknown): value is Benefit {
+  return isRecord(value)
+    && isString(value.description)
+    && (value.amount === null || typeof value.amount === 'number')
+    && isNullableString(value.currency)
+    && isNullableString(value.frequency)
+    && isStringArray(value.source_ids)
+}
+
+function isCriterion(value: unknown): value is EligibilityCriterion {
+  return isRecord(value)
+    && isString(value.rule_id) && isString(value.criterion_id) && isString(value.description)
+    && isString(value.field)
+    && isOneOf(value.field_type, eligibilityFieldTypes)
+    && isOneOf(value.operator, eligibilityOperators)
+    && 'expected_value' in value && isNullableString(value.unit)
+    && isOneOf(value.evaluation_support, evaluationSupports)
+    && isOneOf(value.verification_status, ruleStatuses)
+    && isNullableString(value.effective_from) && isNullableString(value.effective_until)
+    && isStringArray(value.source_ids)
+}
+
+function isRequiredDocument(value: unknown): value is RequiredDocument {
+  return isRecord(value) && isString(value.name)
+    && isOneOf(value.requirement_type, ['required', 'conditional', 'optional'])
+    && isNullableString(value.notes) && isStringArray(value.source_ids)
+}
+
+function isApplicationStep(value: unknown): value is ApplicationStep {
+  return isRecord(value) && Number.isInteger(value.step_number) && isString(value.instruction)
+    && isNullableString(value.url) && isStringArray(value.source_ids)
+}
+
+function isSourceDetails(value: unknown): value is SchemeSourceDetails {
+  return isSourceReference(value)
+    && isRecord(value)
+    && isString(value.publisher) && isOneOf(value.source_type, sourceTypes) && isJurisdiction(value.jurisdiction)
+    && isNullableString(value.published_at) && isNullableString(value.effective_from)
+    && isNullableString(value.effective_until) && isString(value.retrieved_at)
+    && isNullableString(value.last_checked_at) && isNullableString(value.language)
+    && isNullableString(value.evidence_location)
+}
+
+function isDetails(value: unknown): value is SchemeDetails {
+  return isRecord(value)
+    && isString(value.scheme_id) && isString(value.name) && isNullableString(value.official_name)
+    && isJurisdiction(value.jurisdiction)
+    && Array.isArray(value.categories) && value.categories.every((category) => isOneOf(category, categories))
+    && isString(value.summary)
+    && Array.isArray(value.benefits) && value.benefits.every(isBenefit)
+    && Array.isArray(value.eligibility_criteria) && value.eligibility_criteria.every(isCriterion)
+    && isStringArray(value.missing_rule_ids)
+    && Array.isArray(value.required_documents) && value.required_documents.every(isRequiredDocument)
+    && Array.isArray(value.application_steps) && value.application_steps.every(isApplicationStep)
+    && isNullableString(value.official_portal_url)
+    && isRecord(value.validity)
+    && isNullableString(value.validity.effective_from)
+    && isNullableString(value.validity.effective_until)
+    && isNullableString(value.validity.last_application_date)
+    && isOneOf(value.verification_status, schemeStatuses)
+    && isNullableString(value.last_verified_at)
+    && Array.isArray(value.sources) && value.sources.every(isSourceDetails)
+    && isStringArray(value.missing_source_ids)
+}
+
+async function requestJson<T>(
+  url: string,
+  init: RequestInit,
+  validate: (payload: unknown) => payload is T,
+): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(url, init)
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError(0, 'network')
+  }
+  if (!response.ok) throw new ApiError(response.status)
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new ApiError(response.status, 'contract')
+  }
+  if (!validate(payload)) throw new ApiError(response.status, 'contract')
+  return payload
+}
+
+export function searchSchemes(request: SchemeSearchRequest, signal?: AbortSignal): Promise<SchemeSearchResponse> {
+  return requestJson(
+    `${apiBaseUrl}/api/v1/schemes/search`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal,
+    },
+    isSearchResponse,
+  )
+}
+
+export function fetchSchemeDetails(schemeId: string, signal?: AbortSignal): Promise<SchemeDetails> {
+  return requestJson(
+    `${apiBaseUrl}/api/v1/schemes/${encodeURIComponent(schemeId)}`,
+    { headers: { Accept: 'application/json' }, signal },
+    isDetails,
+  )
+}
 
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   const response = await fetch(`${apiBaseUrl}/api/v1/health`, {
