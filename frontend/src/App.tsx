@@ -1,11 +1,15 @@
 import { ArrowDown, ArrowRight, Check, Globe2, LockKeyhole, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CategoryGrid } from './components/categories/CategoryGrid'
 import { PlannedBadge } from './components/common/BackendStatus'
 import { Footer } from './components/layout/Footer'
 import { Header } from './components/layout/Header'
 import { SearchPanel } from './components/search/SearchPanel'
+import { SchemeDetails } from './components/schemes/SchemeDetails'
+import { SchemeResults } from './components/schemes/SchemeResults'
 import { useBackendHealth } from './hooks/useBackendHealth'
+import { ApiError, fetchSchemeDetails, searchSchemes } from './services/api'
+import type { SchemeCategory, SchemeDetails as SchemeDetailsData, SchemeSearchItem, SchemeSearchRequest } from './types/schemes'
 
 const languages = [
   { value: 'en', label: 'English', state: 'working' },
@@ -18,6 +22,137 @@ const languages = [
 export default function App() {
   const backendStatus = useBackendHealth()
   const [language, setLanguage] = useState('en')
+  const [query, setQuery] = useState('')
+  const [activeFilters, setActiveFilters] = useState<SchemeSearchRequest | null>(null)
+  const [results, setResults] = useState<SchemeSearchItem[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [searchStarted, setSearchStarted] = useState(false)
+  const [isSearching, setIsSearching] = useState(false)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [selectedSchemeId, setSelectedSchemeId] = useState<string | null>(null)
+  const [details, setDetails] = useState<SchemeDetailsData | null>(null)
+  const [isLoadingDetails, setIsLoadingDetails] = useState(false)
+  const [detailsError, setDetailsError] = useState<string | null>(null)
+  const searchController = useRef<AbortController | null>(null)
+  const detailsController = useRef<AbortController | null>(null)
+  const searchSequence = useRef(0)
+  const detailsSequence = useRef(0)
+
+  useEffect(() => () => {
+    searchController.current?.abort()
+    detailsController.current?.abort()
+  }, [])
+
+  function messageFor(error: unknown): string {
+    if (error instanceof ApiError) return error.message
+    return 'We could not load scheme information right now. Please try again later.'
+  }
+
+  async function startSearch(filters: SchemeSearchRequest) {
+    searchController.current?.abort()
+    detailsController.current?.abort()
+    const controller = new AbortController()
+    searchController.current = controller
+    const sequence = ++searchSequence.current
+    ++detailsSequence.current
+    setActiveFilters(filters)
+    setResults([])
+    setNextCursor(null)
+    setSearchError(null)
+    setSearchStarted(true)
+    setSelectedSchemeId(null)
+    setDetails(null)
+    setDetailsError(null)
+    setIsLoadingDetails(false)
+    setIsLoadingMore(false)
+    setIsSearching(true)
+    try {
+      const response = await searchSchemes(filters, controller.signal)
+      if (sequence !== searchSequence.current) return
+      setResults(response.items)
+      setNextCursor(response.next_cursor)
+    } catch (error) {
+      if (controller.signal.aborted || sequence !== searchSequence.current) return
+      setSearchError(messageFor(error))
+    } finally {
+      if (sequence === searchSequence.current) setIsSearching(false)
+    }
+  }
+
+  function submitTextSearch(value: string) {
+    const normalizedQuery = value.trim()
+    setQuery(value)
+    void startSearch({
+      ...(normalizedQuery ? { query: normalizedQuery } : {}),
+      language: 'en',
+      limit: 10,
+    })
+  }
+
+  function searchCategory(categories: SchemeCategory[]) {
+    setQuery('')
+    void startSearch({ categories, language: 'en', limit: 10 })
+  }
+
+  async function loadMore() {
+    if (!activeFilters || !nextCursor || isLoadingMore) return
+    searchController.current?.abort()
+    const controller = new AbortController()
+    searchController.current = controller
+    const sequence = ++searchSequence.current
+    setSearchError(null)
+    setIsLoadingMore(true)
+    try {
+      const response = await searchSchemes({ ...activeFilters, cursor: nextCursor }, controller.signal)
+      if (sequence !== searchSequence.current) return
+      setResults((current) => {
+        const knownIds = new Set(current.map((item) => item.scheme_id))
+        const additions: SchemeSearchItem[] = []
+        for (const item of response.items) {
+          if (knownIds.has(item.scheme_id)) continue
+          knownIds.add(item.scheme_id)
+          additions.push(item)
+        }
+        return [...current, ...additions]
+      })
+      setNextCursor(response.next_cursor)
+    } catch (error) {
+      if (controller.signal.aborted || sequence !== searchSequence.current) return
+      setSearchError(messageFor(error))
+    } finally {
+      if (sequence === searchSequence.current) setIsLoadingMore(false)
+    }
+  }
+
+  async function openDetails(schemeId: string) {
+    detailsController.current?.abort()
+    const controller = new AbortController()
+    detailsController.current = controller
+    const sequence = ++detailsSequence.current
+    setSelectedSchemeId(schemeId)
+    setDetails(null)
+    setDetailsError(null)
+    setIsLoadingDetails(true)
+    try {
+      const response = await fetchSchemeDetails(schemeId, controller.signal)
+      if (sequence === detailsSequence.current) setDetails(response)
+    } catch (error) {
+      if (controller.signal.aborted || sequence !== detailsSequence.current) return
+      setDetailsError(messageFor(error))
+    } finally {
+      if (sequence === detailsSequence.current) setIsLoadingDetails(false)
+    }
+  }
+
+  function returnToResults() {
+    detailsController.current?.abort()
+    ++detailsSequence.current
+    setSelectedSchemeId(null)
+    setDetails(null)
+    setDetailsError(null)
+    setIsLoadingDetails(false)
+  }
 
   return (
     <div className="app-shell" id="home">
@@ -52,13 +187,40 @@ export default function App() {
               <h2>A good place<br />to <em>begin.</em></h2>
               <p>Tell us what matters to you, or find your way through the categories.</p>
             </div>
-            <SearchPanel />
+            <SearchPanel
+              query={query}
+              loading={isSearching}
+              error={searchError}
+              onQueryChange={setQuery}
+              onSearch={submitTextSearch}
+            />
           </div>
           <div className="category-heading" id="categories">
             <div><span className="eyebrow">FIND YOUR PATH</span><h2>Explore by category</h2></div>
-            <p>These categories help you browse.<br />Scheme search is coming soon.</p>
+            <p>Browse schemes by the kind of support<br />you are looking for.</p>
           </div>
-          <CategoryGrid />
+          <CategoryGrid onSelect={searchCategory} />
+          {searchStarted && (
+            <div className="discovery-output" id="results">
+              {selectedSchemeId ? (
+                <SchemeDetails
+                  details={details}
+                  loading={isLoadingDetails}
+                  error={detailsError}
+                  onBack={returnToResults}
+                />
+              ) : (
+                <SchemeResults
+                  items={results}
+                  loading={isSearching}
+                  loadingMore={isLoadingMore}
+                  hasMore={Boolean(nextCursor)}
+                  onLoadMore={() => void loadMore()}
+                  onSelect={(schemeId) => void openDetails(schemeId)}
+                />
+              )}
+            </div>
+          )}
         </section>
 
         <section className="how-section" id="how-it-works">
@@ -68,7 +230,7 @@ export default function App() {
               <article className="step-item"><span className="step-count">01</span><div><h3>Start with your need</h3><p>Tell us what kind of support you’re looking for, in your own words.</p></div><span className="step-icon"><Sparkles size={19} /></span></article>
               <article className="step-item"><span className="step-count">02</span><div><h3>Understand your options</h3><p>Review clear, source-backed information about benefits and next steps.</p></div><span className="step-icon"><Globe2 size={19} /></span></article>
               <article className="step-item"><span className="step-count">03</span><div><h3>Move forward with confidence</h3><p>Know what to prepare and where to go on the official portal.</p></div><span className="step-icon"><Check size={19} /></span></article>
-              <div className="planned-callout"><span className="callout-spark">✳</span><p>We’re building this one thoughtful step at a time.<br /><strong>Scheme discovery is not live yet.</strong></p><span className="callout-arrow"><ArrowRight size={17} /></span></div>
+              <div className="planned-callout"><span className="callout-spark">✳</span><p>Explore source-backed information and take your next step.<br /><strong>Check official sources before applying.</strong></p><span className="callout-arrow"><ArrowRight size={17} /></span></div>
             </div>
           </div>
         </section>
