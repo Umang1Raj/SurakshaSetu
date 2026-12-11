@@ -309,6 +309,14 @@ def test_alembic_migrates_a_fresh_temporary_database(tmp_path: Path) -> None:
             "schemes",
             "sources",
             "eligibility_rules",
+            "jurisdictions",
+            "authorities",
+            "portals",
+            "portal_jurisdictions",
+            "portal_categories",
+            "research_tasks",
+            "coverage_assessments",
+            "registry_change_events",
         }
         foreign_keys = inspector.get_foreign_keys("eligibility_rules")
         assert foreign_keys[0]["referred_table"] == "schemes"

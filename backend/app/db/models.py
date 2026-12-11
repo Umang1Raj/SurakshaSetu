@@ -18,6 +18,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
+# Register the operational research registry tables on the shared metadata.
+from . import registry_models as registry_models  # noqa: E402,F401
+
 
 class SchemeORM(Base):
     __tablename__ = "schemes"
