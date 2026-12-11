@@ -39,6 +39,14 @@ def install_exception_handlers(app: FastAPI) -> None:
             {"location": list(item.get("loc", ())), "type": item.get("type", "invalid")}
             for item in exc.errors()
         ]
+        if any(item.get("type") == "unsupported_legacy_input" for item in exc.errors()):
+            return _error_response(
+                request,
+                status_code=422,
+                code="unsupported_legacy_input",
+                message="Submit an eligibility request with a vertical and fact values.",
+                details=details,
+            )
         return _error_response(
             request,
             status_code=422,

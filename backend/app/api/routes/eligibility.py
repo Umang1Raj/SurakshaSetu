@@ -6,10 +6,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from threading import Lock
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,8 @@ from app.db.repositories import (
 )
 from app.db.session import get_db_session
 from app.schemas.eligibility import EligibilityEvaluationResponse
-from app.schemas.knowledge_base import EligibilityRuleRecord, SchemeRecord
+from app.schemas.applicant_facts import ApplicantFacts, EligibilityEvaluationRequest, from_client_request
+from app.schemas.knowledge_base import EligibilityRuleRecord, PolicyScope, SchemeRecord
 from app.services.eligibility_gate import (
     EligibilityGatePolicy,
     MissingEffectiveDatePolicy,
@@ -152,6 +153,7 @@ def _configured_policy(settings: Settings) -> tuple[EligibilityGatePolicy, ZoneI
             missing_effective_date_policy=MissingEffectiveDatePolicy(
                 settings.eligibility_missing_effective_date_policy
             ),
+            authorized_policy_reviewers=frozenset(settings.eligibility_policy_reviewers),
         )
         evaluation_timezone = ZoneInfo(settings.eligibility_evaluation_timezone)
     except (TypeError, ValueError, ZoneInfoNotFoundError):
@@ -197,10 +199,10 @@ def _load_scheme_rules(
 def evaluate_scheme_eligibility(
     scheme_id: str,
     request: Request,
-    applicant: dict[str, Any] = Body(..., embed=False),
+    payload: EligibilityEvaluationRequest,
     session: Session = Depends(get_db_session),
 ) -> EligibilityEvaluationResponse:
-    """Evaluate a request body that is the applicant dictionary itself.
+    """Evaluate an explicit vertical/facts request; submitted facts are self-declared.
 
     Applicant data is held only in request memory and is never persisted or
     included in the response.
@@ -218,6 +220,15 @@ def evaluate_scheme_eligibility(
 
             rules = _load_scheme_rules(EligibilityRuleRepository(session), scheme)
             required_source_ids = set(scheme.source_ids)
+            for criterion in scheme.policy_inventory.scheme_wide.criteria:
+                required_source_ids.update(criterion.source_ids)
+            vertical_inventory = scheme.policy_inventory.verticals.get(payload.vertical)
+            if vertical_inventory is not None:
+                for criterion in vertical_inventory.criteria:
+                    required_source_ids.update(criterion.source_ids)
+            # Load citations for selected rules and malformed cross-scheme
+            # references so diagnostics do not mislabel an existing source as
+            # missing. The gate ignores legitimate other-vertical sources.
             for rule in rules:
                 required_source_ids.update(rule.source_ids)
             source_repository = SourceRepository(session)
@@ -229,14 +240,24 @@ def evaluate_scheme_eligibility(
 
             evaluated_at = datetime.now(timezone.utc)
             evaluation_date = evaluated_at.astimezone(evaluation_timezone).date()
+            facts = from_client_request(payload)
+            trusted_provider = getattr(request.app.state, "applicant_fact_provider", None)
+            if trusted_provider is not None:
+                # Server-only integration point. The provider receives only
+                # self-declared inputs; it may return verified envelopes only
+                # after independent evidence verification.
+                enriched = trusted_provider(scheme.scheme_id, payload.vertical, facts)
+                if isinstance(enriched, ApplicantFacts):
+                    facts = enriched
             result = evaluate_eligibility_with_gates(
                 scheme=scheme,
                 rules=rules,
                 sources=sources,
-                applicant=applicant,
+                applicant=facts,
                 evaluation_date=evaluation_date,
                 evaluated_at=evaluated_at,
                 policy=policy,
+                vertical=payload.vertical,
             )
 
             response = EligibilityEvaluationResponse.model_validate(
@@ -250,6 +271,8 @@ def evaluate_scheme_eligibility(
                     "evaluation_date": evaluation_date,
                     "evaluated_at": evaluated_at,
                     "scheme_result": result.scheme_result,
+                    "vertical": payload.vertical,
+                    "authoritative": result.authoritative,
                 }
             )
     except BaseException as error:

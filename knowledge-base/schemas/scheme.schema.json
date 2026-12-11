@@ -43,6 +43,19 @@
       }
     },
     "eligibility_rule_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}},
+    "policy_inventory": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "scheme_wide": {"$ref": "#/$defs/policyScope"},
+        "verticals": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "blc": {"$ref": "#/$defs/policyScope"}, "ahp": {"$ref": "#/$defs/policyScope"},
+            "arh": {"$ref": "#/$defs/policyScope"}, "iss": {"$ref": "#/$defs/policyScope"}
+          }
+        }
+      }
+    },
     "required_documents": {
       "type": "array",
       "items": {
@@ -83,7 +96,69 @@
     "record_version": {"type": "integer", "minimum": 1},
     "notes": {"type": ["string", "null"]}
   },
-  "$defs": {"sourceId": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}},
+  "$defs": {
+    "sourceId": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "policyScope": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["incomplete", "complete"]}, "version": {"type": "integer", "minimum": 1},
+        "criteria": {"type": "array", "items": {"$ref": "#/$defs/policyCriterion"}},
+        "attestation_history": {"type": "array", "items": {"$ref": "#/$defs/inventoryAttestation"}}
+      }
+    },
+    "policyCriterion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["criterion_id", "classification", "disposition"],
+      "properties": {
+        "criterion_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+        "classification": {"enum": ["mandatory_eligibility", "preference", "project_condition", "administrative_process"]},
+        "disposition": {"enum": ["unresolved", "implemented", "not_applicable"]},
+        "source_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}},
+        "rule_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}},
+        "not_applicable_reason": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+        "reviewed_by": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"classification": {"const": "mandatory_eligibility"}, "disposition": {"const": "implemented"}}, "required": ["classification", "disposition"]},
+          "then": {"properties": {"rule_ids": {"type": "array", "minItems": 1}}, "required": ["rule_ids"]}
+        },
+        {
+          "if": {"properties": {"classification": {"enum": ["preference", "project_condition", "administrative_process"]}}, "required": ["classification"]},
+          "then": {
+            "properties": {"rule_ids": {"maxItems": 0}},
+            "not": {"properties": {"disposition": {"const": "implemented"}}, "required": ["disposition"]}
+          }
+        },
+        {
+          "if": {"properties": {"disposition": {"enum": ["unresolved", "not_applicable"]}}, "required": ["disposition"]},
+          "then": {"properties": {"rule_ids": {"maxItems": 0}}}
+        },
+        {
+          "if": {"properties": {"disposition": {"const": "not_applicable"}}, "required": ["disposition"]},
+          "then": {
+            "properties": {
+              "not_applicable_reason": {"type": "string", "minLength": 1},
+              "reviewed_at": {"type": "string", "format": "date-time"},
+              "reviewed_by": {"type": "string", "minLength": 1}
+            },
+            "required": ["not_applicable_reason", "reviewed_at", "reviewed_by"]
+          }
+        }
+      ]
+    },
+    "inventoryAttestation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "scope", "criteria_snapshot", "criteria_digest", "attested_at", "attested_by"],
+      "properties": {
+        "version": {"type": "integer", "minimum": 1}, "scope": {"enum": ["scheme_wide", "blc", "ahp", "arh", "iss"]},
+        "criteria_snapshot": {"type": "array", "items": {"$ref": "#/$defs/policyCriterion"}},
+        "criteria_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "attested_at": {"type": "string", "format": "date-time"}, "attested_by": {"type": "string", "minLength": 1}
+      }
+    }
+  },
   "allOf": [
     {
       "if": {"properties": {"verification_status": {"const": "reviewed"}}, "required": ["verification_status"]},

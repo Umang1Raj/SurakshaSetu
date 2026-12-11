@@ -12,6 +12,7 @@
     "group_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{1,63}$"},
     "group_operator": {"enum": ["all_of", "any_of"], "description": "Must be identical on all conditions in this group. All groups are combined using AND."},
     "criterion_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "policy_scope": {"enum": ["scheme_wide", "blc", "ahp", "arh", "iss"]},
     "description": {"type": "string", "minLength": 1},
     "field": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,127}$"},
     "field_type": {
@@ -30,6 +31,8 @@
     },
     "unit": {"type": ["string", "null"]},
     "evaluation_support": {"enum": ["supported", "unsupported"], "description": "Unsupported conditions must evaluate to unknown; never approximate them."},
+    "minimum_evidence_level": {"enum": ["self_declared", "document_supported", "officially_verified"]},
+    "fact_max_age_days": {"type": ["integer", "null"], "minimum": 1},
     "unsupported_reason": {"type": ["string", "null"]},
     "effective_from": {"type": ["string", "null"], "format": "date"},
     "effective_until": {"type": ["string", "null"], "format": "date"},
@@ -41,6 +44,10 @@
     "notes": {"type": ["string", "null"]}
   },
   "allOf": [
+    {
+      "if": {"properties": {"minimum_evidence_level": {"enum": ["document_supported", "officially_verified"]}}, "required": ["minimum_evidence_level"]},
+      "then": {"properties": {"fact_max_age_days": {"type": "integer", "minimum": 1}}, "required": ["fact_max_age_days"]}
+    },
     {
       "if": {"properties": {"evaluation_support": {"const": "unsupported"}}, "required": ["evaluation_support"]},
       "then": {"properties": {"unsupported_reason": {"type": "string", "minLength": 1}}, "required": ["unsupported_reason"]}

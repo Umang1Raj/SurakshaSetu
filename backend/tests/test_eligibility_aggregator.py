@@ -34,6 +34,7 @@ def make_rule(
     field: str = "value",
     expected_value: Any = 10,
     rule_version: int = 1,
+    criterion_id: str | None = None,
 ) -> EligibilityRuleRecord:
     record = json.loads(RULE_FIXTURE.read_text(encoding="utf-8"))
     record.update(
@@ -41,11 +42,12 @@ def make_rule(
         scheme_id=scheme_id,
         group_id=group_id,
         group_operator=group_operator,
-        criterion_id=f"criterion_{rule_id.lower().replace('-', '_')}",
+        criterion_id=criterion_id or f"criterion_{rule_id.lower().replace('-', '_')}",
         field=field,
         field_type="integer",
         operator="equals",
         expected_value=expected_value,
+        minimum_evidence_level="self_declared",
         source_ids=["SRC-KA-0001"],
         rule_version=rule_version,
     )
@@ -59,7 +61,7 @@ def make_scheme(rule_ids: list[str]) -> SchemeRecord:
 
 
 def test_all_of_truth_table() -> None:
-    rules = [make_rule("RULE-T01", field="first"), make_rule("RULE-T02", field="second")]
+    rules = [make_rule("RULE-T01", field="first", criterion_id="age_requirement"), make_rule("RULE-T02", field="second", criterion_id="age_requirement")]
     cases = [
         ({"first": 10, "second": 10}, EvaluationOutcome.PASS, GroupEvaluationReason.ALL_CONDITIONS_PASSED),
         ({"first": 0, "second": 10}, EvaluationOutcome.FAIL, GroupEvaluationReason.A_CONDITION_FAILED),
@@ -74,8 +76,8 @@ def test_all_of_truth_table() -> None:
 
 def test_any_of_truth_table() -> None:
     rules = [
-        make_rule("RULE-T01", group_operator="any_of", field="first"),
-        make_rule("RULE-T02", group_operator="any_of", field="second"),
+        make_rule("RULE-T01", group_operator="any_of", field="first", criterion_id="residency_alternatives"),
+        make_rule("RULE-T02", group_operator="any_of", field="second", criterion_id="residency_alternatives"),
     ]
     cases = [
         ({"first": 10, "second": 0}, EvaluationOutcome.PASS, GroupEvaluationReason.AT_LEAST_ONE_CONDITION_PASSED),
@@ -126,6 +128,22 @@ def test_invalid_group_definitions_return_unknown(
     assert result.outcome is EvaluationOutcome.UNKNOWN
     assert result.reason_code is GroupEvaluationReason.INVALID_GROUP_DEFINITION
     assert len(result.condition_results) == len(rules)
+
+
+def test_group_cannot_combine_different_criteria_with_any_of():
+    rules = [
+        make_rule("RULE-T01", group_operator="any_of", field="mandatory", criterion_id="mandatory_residency"),
+        make_rule("RULE-T02", group_operator="any_of", field="preference", criterion_id="priority_preference"),
+    ]
+    result = evaluate_group("SCH-KA-0001", "GROUP_ONE", GroupOperator.ANY_OF, rules, {"mandatory": 0, "preference": 10})
+    assert result.outcome is EvaluationOutcome.UNKNOWN
+    assert result.reason_code is GroupEvaluationReason.INVALID_GROUP_DEFINITION
+    scheme_result = evaluate_scheme(make_scheme([rule.rule_id for rule in rules]), rules, {"mandatory": 0, "preference": 10})
+    assert scheme_result.outcome is EvaluationOutcome.UNKNOWN
+    assert scheme_result.authoritative is False
+    scheme_result = evaluate_scheme(make_scheme([rule.rule_id for rule in rules]), rules, {"mandatory": 0, "preference": 10})
+    assert scheme_result.outcome is EvaluationOutcome.UNKNOWN
+    assert scheme_result.authoritative is False
 
 
 def _scheme_case_rules() -> list[EligibilityRuleRecord]:
@@ -199,6 +217,7 @@ def test_scheme_result_provenance_and_ordering_are_deterministic() -> None:
     second = evaluate_scheme(scheme, [earlier, later], applicant)
 
     assert first == second
+    assert first.authoritative is False
     assert first.scheme_id == scheme.scheme_id
     assert [group.group_id for group in first.group_results] == ["GROUP_A", "GROUP_Z"]
     condition = first.group_results[0].condition_results[0]
@@ -206,6 +225,7 @@ def test_scheme_result_provenance_and_ordering_are_deterministic() -> None:
     assert condition.criterion_id == earlier.criterion_id
     assert condition.source_ids == tuple(earlier.source_ids)
     assert condition.rule_version == 3
+    assert condition.authoritative is False
     assert "sentinel-content" not in repr(first)
 
 
@@ -225,3 +245,53 @@ def test_condition_results_are_sorted_by_rule_id() -> None:
         "RULE-T01",
         "RULE-T02",
     ]
+
+
+@pytest.mark.parametrize("invalid_operator", ["bogus_operator", "", None, 123])
+def test_invalid_group_operator_fails_closed_in_aggregator(invalid_operator) -> None:
+    pass_rule = make_rule("RULE-T01", field="first").model_copy(
+        update={"group_operator": invalid_operator}
+    )
+    fail_rule = make_rule("RULE-T02", field="second").model_copy(
+        update={"group_operator": invalid_operator}
+    )
+    group_result = evaluate_group(
+        "SCH-KA-0001",
+        "GROUP_ONE",
+        invalid_operator,  # type: ignore[arg-type]
+        [pass_rule, fail_rule],
+        {"first": 10, "second": 99},
+    )
+    assert group_result.outcome is EvaluationOutcome.UNKNOWN
+    assert group_result.reason_code is GroupEvaluationReason.INVALID_GROUP_OPERATOR
+    assert group_result.authoritative is False
+
+    scheme = make_scheme(["RULE-T01", "RULE-T02"])
+    scheme_result = evaluate_scheme(
+        scheme,
+        [pass_rule, fail_rule],
+        {"first": 10, "second": 99},
+    )
+    assert scheme_result.outcome is EvaluationOutcome.UNKNOWN
+    assert scheme_result.reason_code is SchemeEvaluationReason.A_GROUP_REMAINED_UNKNOWN
+    assert scheme_result.authoritative is False
+
+
+@pytest.mark.parametrize("invalid_operator", ["bogus_operator", "", None, 123])
+@pytest.mark.parametrize("applicant_value", [10, 99])
+def test_invalid_group_operator_fails_closed_for_all_pass_and_all_fail_groups(
+    invalid_operator, applicant_value: int
+) -> None:
+    rule = make_rule("RULE-T01", field="first").model_copy(
+        update={"group_operator": invalid_operator}
+    )
+    group_result = evaluate_group(
+        "SCH-KA-0001",
+        "GROUP_ONE",
+        invalid_operator,  # type: ignore[arg-type]
+        [rule],
+        {"first": applicant_value},
+    )
+    assert group_result.outcome is EvaluationOutcome.UNKNOWN
+    assert group_result.reason_code is GroupEvaluationReason.INVALID_GROUP_OPERATOR
+    assert group_result.authoritative is False

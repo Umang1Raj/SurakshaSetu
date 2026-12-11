@@ -8,10 +8,15 @@ from jsonschema.exceptions import ValidationError as JSONSchemaValidationError
 from pydantic import ValidationError
 
 from app.schemas.knowledge_base import (
+    CriterionDisposition,
     EligibilityRuleRecord,
+    InventoryAttestation,
+    PolicyClassification,
+    PolicyCriterion,
     SchemeRecord,
     SourceRecord,
 )
+from app.schemas.knowledge_base.policy_inventory import criteria_digest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "knowledge-base" / "schemas"
@@ -391,3 +396,80 @@ def test_integer_application_step_rejects_boolean() -> None:
         SchemeRecord.model_validate(record)
     with pytest.raises(JSONSchemaValidationError):
         validate_schema("schemes", record)
+
+
+def test_legacy_payloads_default_to_incomplete_and_strong_evidence():
+    scheme_record = json.loads((SYNTHETIC_DIR / "schemes" / "SCH-KA-0001.json").read_text())
+    rule_record = json.loads((SYNTHETIC_DIR / "eligibility-rules" / "RULE-KA-0001.json").read_text())
+    scheme = SchemeRecord.model_validate(scheme_record)
+    rule = EligibilityRuleRecord.model_validate(rule_record)
+    assert scheme.policy_inventory.scheme_wide.status.value == "incomplete"
+    assert all(scope.status.value == "incomplete" for scope in scheme.policy_inventory.verticals.values())
+    assert rule.minimum_evidence_level.value == "officially_verified"
+    assert rule.fact_max_age_days is None
+
+
+def test_inventory_and_evidence_schema_accepts_new_contract_fields():
+    scheme_record = json.loads((SYNTHETIC_DIR / "schemes" / "SCH-KA-0001.json").read_text())
+    rule_record = json.loads((SYNTHETIC_DIR / "eligibility-rules" / "RULE-KA-0001.json").read_text())
+    scheme_record["policy_inventory"] = {
+        "scheme_wide": {"status": "incomplete", "version": 1, "criteria": [], "attestation_history": []},
+        "verticals": {},
+    }
+    rule_record["policy_scope"] = "scheme_wide"
+    rule_record["minimum_evidence_level"] = "officially_verified"
+    rule_record["fact_max_age_days"] = 30
+    validate_schema("schemes", scheme_record)
+    validate_schema("eligibility-rules", rule_record)
+    SchemeRecord.model_validate(scheme_record)
+    EligibilityRuleRecord.model_validate(rule_record)
+
+
+def test_attestation_criteria_snapshot_is_json_schema_and_pydantic_validated():
+    scheme_record = json.loads((SYNTHETIC_DIR / "schemes" / "SCH-KA-0001.json").read_text())
+    criterion = PolicyCriterion(
+        criterion_id="test_criterion",
+        classification=PolicyClassification.MANDATORY_ELIGIBILITY,
+        disposition=CriterionDisposition.UNRESOLVED,
+        source_ids=["SRC-KA-0001"],
+    )
+    attestation = InventoryAttestation(
+        version=1,
+        scope="scheme_wide",
+        criteria_snapshot=[criterion],
+        criteria_digest=criteria_digest([criterion]),
+        attested_at="2026-01-01T00:00:00Z",
+        attested_by="test-reviewer",
+    )
+    scheme_record["policy_inventory"] = {
+        "scheme_wide": {
+            "status": "complete", "version": 1, "criteria": [criterion.model_dump(mode="json")],
+            "attestation_history": [attestation.model_dump(mode="json")],
+        },
+        "verticals": {},
+    }
+    validate_schema("schemes", scheme_record)
+    SchemeRecord.model_validate(scheme_record)
+
+
+@pytest.mark.parametrize("classification", ["preference", "project_condition", "administrative_process"])
+def test_nonmandatory_criteria_cannot_map_to_eligibility_rules(classification: str):
+    scheme_record = json.loads((SYNTHETIC_DIR / "schemes" / "SCH-KA-0001.json").read_text())
+    scheme_record["policy_inventory"] = {
+        "scheme_wide": {
+            "status": "incomplete", "version": 1, "attestation_history": [],
+            "criteria": [{
+                "criterion_id": "nonmandatory_test", "classification": classification,
+                "disposition": "implemented", "source_ids": ["SRC-KA-0001"],
+                "rule_ids": ["RULE-KA-0001"],
+            }],
+        },
+        "verticals": {},
+    }
+    with pytest.raises(JSONSchemaValidationError):
+        validate_schema("schemes", scheme_record)
+    with pytest.raises(ValidationError):
+        PolicyCriterion(
+            criterion_id="nonmandatory_test", classification=classification, disposition="implemented",
+            source_ids=["SRC-KA-0001"], rule_ids=["RULE-KA-0001"],
+        )

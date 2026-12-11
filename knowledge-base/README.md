@@ -92,6 +92,10 @@ Null values, mixed-type arrays, string-to-number conversions, truthy/falsy coerc
 
 A source's `last_checked_at` and effective dates are used by the backend's freshness policy; schema validation alone cannot determine whether a source is still current. The AI may translate or explain a result but must never change the deterministic outcome or invent a condition.
 
+Every scheme's policy inventory is split into scheme-wide and BLC/AHP/ARH/ISS scopes. Legacy records without an inventory load as incomplete. A complete scope requires a reviewer attestation bound to its scope, version and criteria digest; the attester must be listed in server configuration `ELIGIBILITY_POLICY_REVIEWERS`. Mapped rules must also be reviewed by an authorized reviewer. Completeness means the full inventory was reviewed, not that all mandatory conditions were resolved. Unresolved mandatory criteria, missing or unapproved rule mappings, and missing review/source metadata block an authoritative assessment. Rules without a stored minimum-evidence setting default to `officially_verified`; non-self-declared evidence requires a rule-specific `fact_max_age_days`.
+
+Only `mandatory_eligibility` criteria may map to eligibility rules. Preferences, project conditions and administrative processes remain in the policy inventory but are not evaluated as applicant eligibility; they require separate ranking, project or workflow handling. Until those separate evaluators exist, keep such criteria unresolved or mark them not applicable to applicant eligibility with an authorized rationale; they cannot be marked implemented as eligibility rules. `any_of` alternatives must belong to the same criterion and scope. Distinct mandatory criteria combine conjunctively, so a preference or another condition cannot satisfy a failed mandatory criterion.
+
 ## Cross-file validation
 
 Run from the repository root:

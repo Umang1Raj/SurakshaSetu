@@ -2,12 +2,14 @@
 
 import json
 import math
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from app.schemas.knowledge_base import EligibilityRuleRecord
+from app.schemas.applicant_facts import ApplicantFact, ApplicantFacts
 from app.services.eligibility_evaluator import (
     EvaluationOutcome,
     EvaluationReason,
@@ -42,8 +44,9 @@ def make_rule(
         expected_value=expected_value,
         field=field,
         evaluation_support=evaluation_support,
-        **updates,
+        minimum_evidence_level="self_declared",
     )
+    data.update(updates)
     return EligibilityRuleRecord.model_validate(data)
 
 
@@ -186,6 +189,7 @@ def test_dotted_dictionary_lookup_and_result_provenance() -> None:
     assert result.criterion_id == "minimum_age"
     assert result.source_ids == ("SRC-ONE", "SRC-TWO")
     assert result.rule_version == 7
+    assert result.authoritative is False
 
 
 def test_invalid_rule_input_is_unknown_without_echoing_values() -> None:
@@ -207,3 +211,63 @@ def test_result_never_contains_applicant_values_and_is_deterministic() -> None:
     assert first.reason_code is EvaluationReason.APPLICANT_VALUE_TYPE_MISMATCH
     assert "sentinel-content" not in repr(first)
     assert not hasattr(first, "applicant_value")
+
+
+def test_self_declared_fact_cannot_satisfy_official_rule():
+    rule = make_rule(minimum_evidence_level="officially_verified", fact_max_age_days=30)
+    result = evaluate_rule(rule, {"applicant": {"age_years": 25}})
+    assert result.outcome is EvaluationOutcome.UNKNOWN
+    assert result.reason_code is EvaluationReason.FACT_EVIDENCE_INSUFFICIENT
+
+
+@pytest.mark.parametrize("provenance", ["document_supported", "officially_verified"])
+def test_verified_fact_with_sufficient_provenance_passes(provenance: str):
+    rule = make_rule(minimum_evidence_level=provenance, fact_max_age_days=30)
+    now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+    facts = ApplicantFacts(facts={"age_years": ApplicantFact(
+        fact_id="age_years", value=25, provenance=provenance, verification_status="verified",
+        evidence_reference="evidence:record-1", verified_at=now - timedelta(days=1), verified_by="trusted-verifier",
+    )})
+    assert evaluate_rule(rule, facts, evaluated_at=now).outcome is EvaluationOutcome.PASS
+
+
+def test_stale_fact_returns_unknown():
+    rule = make_rule(minimum_evidence_level="officially_verified", fact_max_age_days=2)
+    now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+    facts = ApplicantFacts(facts={"age_years": ApplicantFact(
+        fact_id="age_years", value=25, provenance="officially_verified", verification_status="verified",
+        evidence_reference="evidence:record-1", verified_at=now - timedelta(days=3), verified_by="trusted-verifier",
+    )})
+    result = evaluate_rule(rule, facts, evaluated_at=now)
+    assert result.outcome is EvaluationOutcome.UNKNOWN
+    assert result.reason_code is EvaluationReason.FACT_EVIDENCE_STALE
+
+
+def test_missing_fact_freshness_policy_fails_closed():
+    rule = make_rule(minimum_evidence_level="officially_verified", fact_max_age_days=None)
+    now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+    facts = ApplicantFacts(facts={"age_years": ApplicantFact(
+        fact_id="age_years", value=25, provenance="officially_verified", verification_status="verified",
+        evidence_reference="evidence:record-1", verified_at=now, verified_by="trusted-verifier",
+    )})
+    result = evaluate_rule(rule, facts, evaluated_at=now)
+    assert result.outcome is EvaluationOutcome.UNKNOWN
+    assert result.reason_code is EvaluationReason.FACT_EVIDENCE_POLICY_MISSING
+
+
+def test_invalid_evidence_reference_is_rejected():
+    with pytest.raises(Exception):
+        ApplicantFact(
+            fact_id="age_years", value=25, provenance="officially_verified",
+            verification_status="verified", evidence_reference="not-a-canonical-evidence-reference",
+            verified_at=datetime(2026, 6, 15, tzinfo=timezone.utc), verified_by="trusted-verifier",
+        )
+
+
+def test_nested_fact_paths_remain_supported_and_null_parent_is_unknown():
+    rule = make_rule(field="applicant.address.city", field_type="string", operator="equals", expected_value="Delhi")
+    passed = evaluate_rule(rule, {"applicant": {"address": {"city": "Delhi"}}})
+    assert passed.outcome is EvaluationOutcome.PASS
+    null_parent = evaluate_rule(rule, {"applicant": {"address": None}})
+    assert null_parent.outcome is EvaluationOutcome.UNKNOWN
+    assert null_parent.reason_code is EvaluationReason.APPLICANT_VALUE_NULL

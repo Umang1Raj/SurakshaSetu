@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     eligibility_max_source_age_days: int | None = Field(default=None, ge=1)
     eligibility_missing_effective_date_policy: Literal["unknown", "unbounded"] | None = None
     eligibility_evaluation_timezone: str = "Asia/Kolkata"
+    eligibility_policy_reviewers: list[str] = Field(default_factory=list)
     scheme_search_cursor_secret: SecretStr | None = None
 
     @field_validator("cors_allowed_origins")
@@ -60,6 +61,14 @@ class Settings(BaseSettings):
         except (ValueError, ZoneInfoNotFoundError) as error:
             raise ValueError("eligibility_evaluation_timezone must be a valid IANA timezone") from error
         return value
+
+    @field_validator("eligibility_policy_reviewers")
+    @classmethod
+    def validate_eligibility_policy_reviewers(cls, reviewers: list[str]) -> list[str]:
+        normalized = [reviewer.strip() for reviewer in reviewers]
+        if any(not reviewer for reviewer in normalized) or len(normalized) != len(set(normalized)):
+            raise ValueError("eligibility_policy_reviewers must be unique non-empty reviewer IDs")
+        return normalized
 
     @field_validator("scheme_search_cursor_secret")
     @classmethod

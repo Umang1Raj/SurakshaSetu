@@ -55,6 +55,14 @@ Eligibility criteria include the rule and criterion IDs, description, applicant 
 }
 ```
 
+## Eligibility evaluation — `POST /api/v1/schemes/{scheme_id}/eligibility/evaluate`
+
+Request shape: `{"vertical":"blc","facts":{"age_years":{"fact_id":"age_years","value":25}}}`. Vertical must be `blc`, `ahp`, `arh`, or `iss`. Each fact has a matching map key and `fact_id`; client input may contain only the value. Client-supplied provenance, verification status and verifier identity are rejected. Legacy raw-dictionary request bodies return 422 with `unsupported_legacy_input`.
+
+The server treats submitted values as self-declared. A trusted server-side applicant-fact provider may enrich them only after independent verification; no provider is enabled by default. Rules require a minimum evidence level and, for supported/official evidence, an explicit rule-specific maximum age. Missing, malformed, unverified, insufficient or stale evidence returns `unknown`.
+
+Only `mandatory_eligibility` criteria map to applicant eligibility rules. Preferences, project conditions and administrative processes remain in the inventory for separate handling and cannot satisfy or fail applicant eligibility. `any_of` rules must belong to one criterion and scope; distinct mandatory criteria combine conjunctively. Only the gate can report `authoritative: true`, after validating the scheme-wide and selected-vertical inventory attestations, mandatory-criterion disposition, rule mappings, record reviews, supporting sources and fact evidence. Attestations bind scope, inventory version and canonical criteria digest, and the attester must be configured in `ELIGIBILITY_POLICY_REVIEWERS`. This indicates an assessment against reviewed configured criteria; it does not represent a government decision. Rule and aggregation service results are computational and non-authoritative.
+
 The following contracts are planned interfaces, not deployed endpoints.
 
 ## Eligibility — `POST /api/v1/eligibility/check`
