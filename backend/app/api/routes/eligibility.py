@@ -23,6 +23,7 @@ from app.db.repositories import (
 from app.db.session import get_db_session
 from app.schemas.eligibility import EligibilityEvaluationResponse
 from app.schemas.applicant_facts import ApplicantFacts, EligibilityEvaluationRequest, from_client_request
+from app.services.attestation_verifier import DatabaseAttestationVerifier
 from app.schemas.knowledge_base import EligibilityRuleRecord, PolicyScope, SchemeRecord
 from app.services.eligibility_gate import (
     EligibilityGatePolicy,
@@ -154,6 +155,7 @@ def _configured_policy(settings: Settings) -> tuple[EligibilityGatePolicy, ZoneI
                 settings.eligibility_missing_effective_date_policy
             ),
             authorized_policy_reviewers=frozenset(settings.eligibility_policy_reviewers),
+            require_server_attestation=(settings.environment == "production"),
         )
         evaluation_timezone = ZoneInfo(settings.eligibility_evaluation_timezone)
     except (TypeError, ValueError, ZoneInfoNotFoundError):
@@ -249,6 +251,7 @@ def evaluate_scheme_eligibility(
                 enriched = trusted_provider(scheme.scheme_id, payload.vertical, facts)
                 if isinstance(enriched, ApplicantFacts):
                     facts = enriched
+            verifier = getattr(request.app.state, "attestation_verifier", None) or DatabaseAttestationVerifier(session)
             result = evaluate_eligibility_with_gates(
                 scheme=scheme,
                 rules=rules,
@@ -258,6 +261,7 @@ def evaluate_scheme_eligibility(
                 evaluated_at=evaluated_at,
                 policy=policy,
                 vertical=payload.vertical,
+                attestation_verifier=verifier,
             )
 
             response = EligibilityEvaluationResponse.model_validate(

@@ -31,6 +31,40 @@ class Settings(BaseSettings):
     eligibility_evaluation_timezone: str = "Asia/Kolkata"
     eligibility_policy_reviewers: list[str] = Field(default_factory=list)
     scheme_search_cursor_secret: SecretStr | None = None
+    oidc_issuer_url: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_uri: str | None = None
+    oidc_allowed_algorithms: list[str] = Field(default_factory=lambda: ["RS256", "ES256"])
+    oidc_required_scopes: list[str] = Field(default_factory=list)
+    oidc_role_claim: str = "roles"
+    oidc_scope_claim: str = "scope"
+    oidc_role_mapping: dict[str, str] = Field(default_factory=dict)
+    oidc_subject_scopes: dict[str, list[str]] = Field(default_factory=dict)
+    oidc_clock_skew_seconds: int = Field(default=60, ge=0, le=300)
+    oidc_jwks_cache_ttl_seconds: int = Field(default=300, ge=10, le=86400)
+    oidc_require_access_token_typ: bool = True
+    oidc_allowed_token_types: list[str] = Field(default_factory=lambda: ["at+jwt", "application/at+jwt"])
+    oidc_http_timeout_seconds: float = Field(default=5.0, gt=0.0, le=30.0)
+    oidc_max_response_bytes: int = Field(default=1024 * 1024, ge=1024)
+
+    @field_validator("oidc_issuer_url", "oidc_jwks_uri")
+    @classmethod
+    def validate_oidc_https_urls(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().rstrip("/")
+        parsed = urlsplit(cleaned)
+        if parsed.scheme.lower() != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("OIDC issuer and JWKS URLs must be HTTPS URLs without credentials")
+        return cleaned
+
+    @field_validator("oidc_allowed_algorithms")
+    @classmethod
+    def validate_oidc_algorithms(cls, algorithms: list[str]) -> list[str]:
+        allowed = {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+        if not algorithms or any(alg not in allowed for alg in algorithms):
+            raise ValueError("oidc_allowed_algorithms must contain only asymmetric signing algorithms")
+        return list(dict.fromkeys(algorithms))
 
     @field_validator("cors_allowed_origins")
     @classmethod

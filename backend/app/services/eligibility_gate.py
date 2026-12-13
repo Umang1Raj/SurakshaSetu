@@ -52,6 +52,7 @@ class EligibilityGatePolicy:
     max_source_age: timedelta
     missing_effective_date_policy: MissingEffectiveDatePolicy
     authorized_policy_reviewers: frozenset[str] = frozenset()
+    require_server_attestation: bool = False
 
 
 class GateRecordType(StrEnum):
@@ -268,6 +269,7 @@ def evaluate_eligibility_with_gates(
     evaluated_at: datetime,
     policy: EligibilityGatePolicy,
     vertical: PolicyVertical | str | None = None,
+    attestation_verifier: Any | None = None,
 ) -> EligibilityGateResult:
     """Apply explicit verification/freshness gates, then aggregate eligible rules.
 
@@ -372,6 +374,13 @@ def evaluate_eligibility_with_gates(
     else:
         for scope in applicable_scopes:
             issues.extend(_inventory_scope_issues(scheme, scope, policy))
+            if attestation_verifier is not None or policy.require_server_attestation:
+                if attestation_verifier is None:
+                    issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID))
+                else:
+                    att_res = attestation_verifier.verify(scheme, scope, selected_rules, relevant_sources)
+                    if not att_res.valid:
+                        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID))
     if len(selected_supplied_rule_ids) != len(set(selected_supplied_rule_ids)):
         for rule_id, count in Counter(selected_supplied_rule_ids).items():
             if count > 1:
