@@ -289,3 +289,70 @@ export async function fetchAdminGovernanceSnapshot(
     auditEvents: (await audResp.json()) as Array<Record<string, unknown>>,
   }
 }
+
+export async function approveGeographicCoverage(
+  datasetVersionId: string,
+  payload: {
+    coverage_complete: boolean
+    includes_subsequent_notifications: boolean
+    rationale: string
+  },
+  bearerToken?: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`
+  }
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/policy-review/geography-versions/${encodeURIComponent(datasetVersionId)}/coverage-approval`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    },
+  )
+  if (!response.ok) {
+    throw new Error(`Coverage approval failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as Record<string, unknown>
+}
+
+export async function submitTownNotification(
+  payload: {
+    notification_number: string
+    issuing_authority: string
+    state_or_ut: string
+    publication_date: string
+    effective_date: string
+    town_name: string
+    census_code?: string | null
+    ulb_code?: string | null
+    source_url: string
+    document_digest?: string | null
+  },
+  bearerToken?: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`
+  }
+  const response = await fetch(`${apiBaseUrl}/api/v1/policy-review/town-notifications`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Town notification submission failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as Record<string, unknown>
+}

@@ -1,10 +1,14 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { EligibilityPanel } from './eligibility/EligibilityPanel'
 import { AdminGovernancePanel } from './admin/AdminGovernancePanel'
 import * as api from '../services/api'
 
 describe('MVP Panels', () => {
+  afterEach(() => {
+    cleanup()
+  })
+
   beforeEach(() => {
     vi.restoreAllMocks()
   })
@@ -72,6 +76,44 @@ describe('MVP Panels', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Sources \(1\)/i)).toBeInTheDocument()
+    })
+  })
+
+  it('submits geographic coverage approval and town notification in AdminGovernancePanel', async () => {
+    vi.spyOn(api, 'approveGeographicCoverage').mockResolvedValueOnce({
+      dataset_version_id: 'GEO-2026-01',
+      coverage_complete: true,
+    })
+    vi.spyOn(api, 'submitTownNotification').mockResolvedValueOnce({
+      notification_id: 'TN-123',
+      notification_number: 'UDD-2026-01',
+      state_or_ut: 'Karnataka',
+      town_name: 'New Town',
+      verification_status: 'unverified',
+    })
+
+    render(<AdminGovernancePanel />)
+
+    fireEvent.change(screen.getByLabelText(/Dataset Version ID/i), { target: { value: 'GEO-2026-01' } })
+    fireEvent.change(screen.getByLabelText(/Approval Rationale/i), { target: { value: 'Verified by approver' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit Coverage Decision/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Coverage decision recorded for GEO-2026-01/i)).toBeInTheDocument()
+    })
+
+    fireEvent.change(screen.getByLabelText(/Notification Number/i), { target: { value: 'UDD-2026-01' } })
+    fireEvent.change(screen.getByLabelText(/Issuing Authority/i), { target: { value: 'UDD' } })
+    fireEvent.change(screen.getByLabelText(/State or UT/i), { target: { value: 'Karnataka' } })
+    fireEvent.change(screen.getByLabelText(/Town Name/i), { target: { value: 'New Town' } })
+    fireEvent.change(screen.getByLabelText(/Publication Date/i), { target: { value: '2026-01-01' } })
+    fireEvent.change(screen.getByLabelText(/Effective Date/i), { target: { value: '2026-01-15' } })
+    fireEvent.change(screen.getByLabelText(/Source URL/i), { target: { value: 'https://example.invalid/n.pdf' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit Town Notification/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/New Town/i)).toBeInTheDocument()
+      expect(screen.getByText(/UDD-2026-01/i)).toBeInTheDocument()
     })
   })
 })

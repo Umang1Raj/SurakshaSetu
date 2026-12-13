@@ -319,6 +319,7 @@ def test_alembic_migrates_a_fresh_temporary_database(tmp_path: Path) -> None:
             "registry_change_events",
             "pmay_dataset_versions",
             "pmay_geographic_records",
+            "pmay_town_notifications",
             "policy_review_submissions",
             "policy_review_decisions",
             "policy_approvals",
