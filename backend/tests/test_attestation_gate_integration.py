@@ -294,18 +294,9 @@ def test_gate_enforces_server_attestation_and_blocks_tampering_or_invalidation(t
 
 
 def test_pmay_scheme_cannot_produce_authoritative_result_with_db_verifier(tmp_path: pathlib.Path) -> None:
+    from tests.pmay_synthetic_fixtures import make_synthetic_pmay_bundle
     session_factory = _setup_session_factory(tmp_path)
-    pmay_scheme = SchemeRecord.model_validate(
-        json.loads((REPO_ROOT / "knowledge-base/schemes/SCH-IN-PMAYU2-0001.json").read_text())
-    )
-    pmay_rules = [
-        EligibilityRuleRecord.model_validate(json.loads(p.read_text()))
-        for p in sorted((REPO_ROOT / "knowledge-base/eligibility-rules").glob("RULE-IN-PMAYU2-COMMON-*.json"))
-    ]
-    pmay_sources = [
-        SourceRecord.model_validate(json.loads(p.read_text()))
-        for p in sorted((REPO_ROOT / "knowledge-base/sources").glob("SRC-IN-PMAYU20-*.json"))
-    ]
+    pmay_scheme, pmay_rules, pmay_sources = make_synthetic_pmay_bundle()
     with session_factory() as session:
         res = evaluate_eligibility_with_gates(
             pmay_scheme, pmay_rules, pmay_sources, ApplicantFacts(facts={}), EVAL_DATE, NOW, POLICY,

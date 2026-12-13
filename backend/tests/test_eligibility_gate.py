@@ -963,10 +963,8 @@ def test_not_applicable_criterion_requires_reason_and_review():
 
 
 def test_pmau_two_passing_boolean_drafts_cannot_overcome_incomplete_inventory(monkeypatch):
-    root = ROOT
-    scheme = SchemeRecord.model_validate(_json(root / "knowledge-base/schemes/SCH-IN-PMAYU2-0001.json"))
-    rules = [EligibilityRuleRecord.model_validate(_json(path)) for path in sorted((root / "knowledge-base/eligibility-rules").glob("RULE-IN-PMAYU2-COMMON-*.json"))]
-    sources = [SourceRecord.model_validate(_json(path)) for path in sorted((root / "knowledge-base/sources").glob("SRC-IN-PMAYU20-*.json"))]
+    from tests.pmay_synthetic_fixtures import make_synthetic_pmay_bundle
+    scheme, rules, sources = make_synthetic_pmay_bundle()
     scheme = scheme.model_copy(update={"verification_status": "reviewed", "last_verified_at": EVALUATED_AT, "reviewed_by": "synthetic-reviewer", "validity": SchemeValidity(effective_from=None, effective_until=None, last_application_date=None)})
     rules = [rule.model_copy(update={"verification_status": "reviewed", "reviewed_at": EVALUATED_AT, "reviewed_by": "synthetic-reviewer", "fact_max_age_days": 30, "effective_from": None, "effective_until": None}) for rule in rules]
     sources = [source.model_copy(update={"verification_status": "verified", "reviewed_at": EVALUATED_AT, "reviewed_by": "synthetic-reviewer", "last_checked_at": EVALUATED_AT, "effective_from": None, "effective_until": None}) for source in sources]

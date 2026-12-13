@@ -159,7 +159,7 @@ def test_jwt_validation_rejects_all_attack_vectors() -> None:
         provider.verify_bearer_token(_make_token(priv1, extra_claims={"token_use": "id"}))
     # Unsupported algorithm & forbidden header params
     with pytest.raises(ValueError, match="Unsupported JWT algorithm"):
-        provider.verify_bearer_token(jwt.encode({"sub": "u"}, "secret", algorithm="HS256", headers={"kid": "key-1", "typ": "at+jwt"}))
+        provider.verify_bearer_token(jwt.encode({"sub": "u"}, "test-only-hmac-key-at-least-32-bytes-long!", algorithm="HS256", headers={"kid": "key-1", "typ": "at+jwt"}))
     with pytest.raises(ValueError, match="Forbidden key header"):
         provider.verify_bearer_token(_make_token(priv1, extra_headers={"jku": "https://evil.example.com/jwks.json"}))
     # Unknown kid

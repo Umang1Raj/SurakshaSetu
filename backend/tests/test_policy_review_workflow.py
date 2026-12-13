@@ -248,9 +248,8 @@ def test_full_workflow_no_self_approval_digest_invalidation_and_pmay_rejection(t
         assert sub.state == WorkflowState.ATTESTED.value
 
         # 7. Incomplete PMAY scheme cannot be submitted
-        pmay_scheme = SchemeRecord.model_validate(
-            json.loads((REPO_ROOT / "knowledge-base/schemes/SCH-IN-PMAYU2-0001.json").read_text())
-        )
+        from tests.pmay_synthetic_fixtures import make_synthetic_pmay_bundle
+        pmay_scheme, _, _ = make_synthetic_pmay_bundle()
         with pytest.raises(ValueError, match="no criteria"):
             submit_policy_inventory(
                 session,
