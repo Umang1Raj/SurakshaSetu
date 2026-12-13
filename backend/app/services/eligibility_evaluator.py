@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from datetime import datetime
 from typing import Any
 
 from app.schemas.knowledge_base import (
@@ -12,6 +13,13 @@ from app.schemas.knowledge_base import (
     EvaluationSupport,
     FieldType,
     RuleOperator,
+    MinimumEvidenceLevel,
+)
+from app.schemas.applicant_facts import (
+    ApplicantFact,
+    ApplicantFacts,
+    FactProvenance,
+    FactVerificationStatus,
 )
 
 
@@ -29,6 +37,10 @@ class EvaluationReason(StrEnum):
     APPLICANT_VALUE_TYPE_MISMATCH = "applicant_value_type_mismatch"
     UNSUPPORTED_RULE = "unsupported_rule"
     INVALID_RULE_INPUT = "invalid_rule_input"
+    FACT_EVIDENCE_INSUFFICIENT = "fact_evidence_insufficient"
+    FACT_EVIDENCE_MISSING = "fact_evidence_missing"
+    FACT_EVIDENCE_STALE = "fact_evidence_stale"
+    FACT_EVIDENCE_POLICY_MISSING = "fact_evidence_policy_missing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,9 +54,9 @@ class RuleEvaluationResult:
     reason_code: EvaluationReason
     source_ids: tuple[str, ...]
     rule_version: int
+    authoritative: bool = False
 
 
-_MISSING = object()
 _SCALAR_TYPES = {FieldType.STRING, FieldType.NUMBER, FieldType.INTEGER, FieldType.BOOLEAN}
 _ORDERED_OPERATORS = {
     RuleOperator.GREATER_THAN,
@@ -112,20 +124,28 @@ def _expected_value_is_valid(rule: EligibilityRuleRecord) -> bool:
     return False
 
 
-def _lookup_field(applicant: dict[str, Any], field: str) -> tuple[Any, EvaluationReason | None]:
-    current: Any = applicant
-    parts = field.split(".")
-    for index, part in enumerate(parts):
-        if not isinstance(current, dict):
-            return _MISSING, EvaluationReason.APPLICANT_VALUE_TYPE_MISMATCH
-        if part not in current:
-            return _MISSING, EvaluationReason.APPLICANT_FIELD_MISSING
-        current = current[part]
-        if current is None and index < len(parts) - 1:
-            return None, EvaluationReason.APPLICANT_VALUE_NULL
-    if current is None:
-        return None, EvaluationReason.APPLICANT_VALUE_NULL
-    return current, None
+def _as_facts(applicant: ApplicantFacts | dict[str, Any]) -> ApplicantFacts:
+    if isinstance(applicant, ApplicantFacts):
+        return applicant
+    # Compatibility for direct computational calls: legacy values are always
+    # self-declared and can never meet evidence-dependent rules.
+    facts: dict[str, ApplicantFact] = {}
+    values = applicant.get("applicant", applicant) if isinstance(applicant.get("applicant"), dict) else applicant
+
+    def add_value(key: str, value: Any) -> None:
+        if isinstance(value, dict):
+            for child, nested in value.items():
+                add_value(f"{key}.{child}" if key else child, nested)
+            return
+        facts[key] = ApplicantFact(
+            fact_id=key,
+            value=value,
+            provenance=FactProvenance.SELF_DECLARED,
+            verification_status=FactVerificationStatus.UNVERIFIED,
+        )
+    for key, value in values.items():
+        add_value(key, value)
+    return ApplicantFacts(facts=facts)
 
 
 def _result(
@@ -146,7 +166,9 @@ def _result(
 
 def evaluate_rule(
     rule: EligibilityRuleRecord,
-    applicant: dict[str, Any],
+    applicant: ApplicantFacts | dict[str, Any],
+    *,
+    evaluated_at: datetime | None = None,
 ) -> RuleEvaluationResult:
     """Evaluate one rule without coercion, side effects, or applicant-value output."""
     if rule.evaluation_support is EvaluationSupport.UNSUPPORTED:
@@ -160,15 +182,60 @@ def evaluate_rule(
     ):
         return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.INVALID_RULE_INPUT)
 
-    value, lookup_reason = _lookup_field(applicant, rule.field)
-    if lookup_reason is not None:
-        return _result(rule, EvaluationOutcome.UNKNOWN, lookup_reason)
-    if value is _MISSING:
-        return _result(
-            rule, EvaluationOutcome.UNKNOWN, EvaluationReason.APPLICANT_FIELD_MISSING
-        )
-    if value is None:
+    if isinstance(applicant, dict) and "applicant" in applicant and not isinstance(applicant["applicant"], dict):
+        reason = EvaluationReason.APPLICANT_VALUE_NULL if applicant["applicant"] is None else EvaluationReason.APPLICANT_VALUE_TYPE_MISMATCH
+        return _result(rule, EvaluationOutcome.UNKNOWN, reason)
+
+    if not isinstance(applicant, ApplicantFacts) and not isinstance(applicant, dict):
+        return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.APPLICANT_VALUE_TYPE_MISMATCH)
+    facts = _as_facts(applicant)
+    fact_id = rule.field.removeprefix("applicant.")
+    fact = facts.facts.get(fact_id)
+    if fact is None:
+        parts = fact_id.split(".")
+        for index in range(1, len(parts)):
+            parent = facts.facts.get(".".join(parts[:index]))
+            if parent is not None and parent.value is None:
+                return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.APPLICANT_VALUE_NULL)
+        return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.APPLICANT_FIELD_MISSING)
+    if fact.fact_id != fact_id:
+        return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_MISSING)
+    if fact.value is None:
         return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.APPLICANT_VALUE_NULL)
+    levels = {
+        FactProvenance.SELF_DECLARED: 0,
+        FactProvenance.DOCUMENT_SUPPORTED: 1,
+        FactProvenance.OFFICIALLY_VERIFIED: 2,
+    }
+    required_level = {
+        MinimumEvidenceLevel.SELF_DECLARED: 0,
+        MinimumEvidenceLevel.DOCUMENT_SUPPORTED: 1,
+        MinimumEvidenceLevel.OFFICIALLY_VERIFIED: 2,
+    }.get(rule.minimum_evidence_level)
+    if required_level is None or levels[fact.provenance] < required_level:
+        return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_INSUFFICIENT)
+    if fact.provenance is not FactProvenance.SELF_DECLARED:
+        if (
+            fact.verification_status is not FactVerificationStatus.VERIFIED
+            or not fact.evidence_reference
+            or not fact.evidence_reference.strip()
+            or fact.verified_at is None
+            or not fact.verified_by
+            or not fact.verified_by.strip()
+        ):
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_MISSING)
+        if rule.fact_max_age_days is None:
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_POLICY_MISSING)
+        now = evaluated_at
+        if now is None:
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_MISSING)
+        if now.tzinfo is None or now.utcoffset() is None:
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_MISSING)
+        if fact.verified_at > now:
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_MISSING)
+        if (now - fact.verified_at).total_seconds() > rule.fact_max_age_days * 86400:
+            return _result(rule, EvaluationOutcome.UNKNOWN, EvaluationReason.FACT_EVIDENCE_STALE)
+    value = fact.value
     if not _matches_field_type(value, rule.field_type):
         return _result(
             rule,

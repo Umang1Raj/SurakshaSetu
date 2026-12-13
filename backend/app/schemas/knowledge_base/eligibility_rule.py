@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Any
 
-from pydantic import StrictInt, StrictStr, model_validator
+from pydantic import Field, StrictInt, StrictStr, model_validator
 
 from .common import (
     AwareDateTime,
@@ -14,6 +14,7 @@ from .common import (
     RecordId,
     StrictModel,
 )
+from .policy_inventory import PolicyScope
 
 
 class GroupOperator(StrEnum):
@@ -50,6 +51,12 @@ class EvaluationSupport(StrEnum):
     UNSUPPORTED = "unsupported"
 
 
+class MinimumEvidenceLevel(StrEnum):
+    SELF_DECLARED = "self_declared"
+    DOCUMENT_SUPPORTED = "document_supported"
+    OFFICIALLY_VERIFIED = "officially_verified"
+
+
 class VerificationStatus(StrEnum):
     UNVERIFIED = "unverified"
     IN_REVIEW = "in_review"
@@ -76,6 +83,7 @@ class EligibilityRuleRecord(StrictModel):
     group_id: GroupId
     group_operator: GroupOperator
     criterion_id: CriterionId
+    policy_scope: PolicyScope = PolicyScope.SCHEME_WIDE
     description: NonEmptyString
     field: ApplicantFieldName
     field_type: FieldType
@@ -83,6 +91,10 @@ class EligibilityRuleRecord(StrictModel):
     expected_value: Any
     unit: StrictStr | None = None
     evaluation_support: EvaluationSupport
+    # Legacy rules default to the strongest level so adding this contract cannot
+    # silently make an existing rule accept weaker applicant evidence.
+    minimum_evidence_level: MinimumEvidenceLevel = MinimumEvidenceLevel.OFFICIALLY_VERIFIED
+    fact_max_age_days: StrictInt | None = Field(default=None, ge=1)
     unsupported_reason: StrictStr | None = None
     effective_from: IsoDate | None = None
     effective_until: IsoDate | None = None

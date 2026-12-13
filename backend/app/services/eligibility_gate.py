@@ -14,16 +14,24 @@ from enum import StrEnum
 from typing import Any, Sequence
 
 from app.schemas.knowledge_base import (
+    CriterionDisposition,
     EligibilityRuleRecord,
+    GroupOperator,
+    InventoryStatus,
+    PolicyClassification,
+    PolicyScope,
+    PolicyVertical,
     RuleVerificationStatus,
     SchemeRecord,
     SchemeVerificationStatus,
     SourceRecord,
     SourceVerificationStatus,
 )
+from app.schemas.applicant_facts import ApplicantFacts, FactVerificationStatus
+from app.schemas.knowledge_base.policy_inventory import criteria_digest
 
 from .eligibility_aggregator import SchemeEvaluationResult, evaluate_scheme
-from .eligibility_evaluator import EvaluationOutcome
+from .eligibility_evaluator import EvaluationOutcome, evaluate_rule
 
 
 class MissingEffectiveDatePolicy(StrEnum):
@@ -43,6 +51,7 @@ class EligibilityGatePolicy:
 
     max_source_age: timedelta
     missing_effective_date_policy: MissingEffectiveDatePolicy
+    authorized_policy_reviewers: frozenset[str] = frozenset()
 
 
 class GateRecordType(StrEnum):
@@ -60,6 +69,7 @@ class EligibilityGateIssueCode(StrEnum):
     SOURCE_CONFLICTING = "source_conflicting"
     MISSING_REVIEW_METADATA = "missing_review_metadata"
     INVALID_OR_INCOMPLETE_RULE_SET = "invalid_or_incomplete_rule_set"
+    INVALID_GROUP_OPERATOR = "invalid_group_operator"
     INVALID_OR_INCOMPLETE_SOURCE_SET = "invalid_or_incomplete_source_set"
     SCHEME_NOT_YET_EFFECTIVE = "scheme_not_yet_effective"
     SCHEME_EXPIRED = "scheme_expired"
@@ -76,6 +86,19 @@ class EligibilityGateIssueCode(StrEnum):
     MISSING_EFFECTIVE_DATES = "missing_effective_dates_under_policy"
     INVALID_EFFECTIVE_DATE_RANGE = "invalid_effective_date_range"
     INVALID_SOURCE_LAST_CHECKED_TIMESTAMP = "invalid_source_last_checked_timestamp"
+    POLICY_INVENTORY_INCOMPLETE = "policy_inventory_incomplete"
+    POLICY_INVENTORY_ATTESTATION_INVALID = "policy_inventory_attestation_invalid"
+    POLICY_CRITERION_UNRESOLVED = "policy_criterion_unresolved"
+    POLICY_RULE_MAPPING_MISSING = "policy_rule_mapping_missing"
+    POLICY_RULE_MAPPING_INVALID = "policy_rule_mapping_invalid"
+    POLICY_SOURCE_REFERENCE_MISSING = "policy_source_reference_missing"
+    FACT_EVIDENCE_INSUFFICIENT = "fact_evidence_insufficient"
+    FACT_EVIDENCE_MISSING = "fact_evidence_missing"
+    FACT_EVIDENCE_STALE = "fact_evidence_stale"
+    FACT_EVIDENCE_POLICY_MISSING = "fact_evidence_policy_missing"
+    FACT_EVIDENCE_INVALID = "fact_evidence_invalid"
+    FACT_NOT_VERIFIED = "fact_not_verified"
+    UNSUPPORTED_LEGACY_INPUT = "unsupported_legacy_input"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +117,7 @@ class EligibilityGateResult:
     rule_ids: tuple[str, ...]
     source_ids: tuple[str, ...]
     scheme_result: SchemeEvaluationResult | None
+    authoritative: bool = False
 
 
 def _is_aware(value: Any) -> bool:
@@ -114,6 +138,28 @@ def _has_review_metadata(reviewed_at: Any, reviewed_by: Any) -> bool:
 
 def _issue_sort_key(issue: EligibilityGateIssue) -> tuple[str, str, str]:
     return issue.record_type.value, issue.record_id, issue.reason_code.value
+
+
+def _inventory_scope_issues(scheme: SchemeRecord, scope: PolicyScope, policy: EligibilityGatePolicy) -> list[EligibilityGateIssue]:
+    inventory = scheme.policy_inventory.scheme_wide if scope is PolicyScope.SCHEME_WIDE else scheme.policy_inventory.verticals.get(PolicyVertical(scope.value))
+    if inventory is None:
+        return [EligibilityGateIssue(GateRecordType.SCHEME, scheme.scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_INCOMPLETE)]
+    if inventory.status is not InventoryStatus.COMPLETE:
+        return [EligibilityGateIssue(GateRecordType.SCHEME, scheme.scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_INCOMPLETE)]
+    if not inventory.attestation_history:
+        return [EligibilityGateIssue(GateRecordType.SCHEME, scheme.scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID)]
+    attestation = inventory.attestation_history[-1]
+    valid = (
+        attestation.version == inventory.version
+        and attestation.scope == scope.value
+        and attestation.criteria_digest == criteria_digest(attestation.criteria_snapshot)
+        and attestation.criteria_digest == criteria_digest(inventory.criteria)
+        and _is_aware(attestation.attested_at)
+        and attestation.attested_by in policy.authorized_policy_reviewers
+    )
+    if not valid:
+        return [EligibilityGateIssue(GateRecordType.SCHEME, scheme.scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID)]
+    return []
 
 
 def _effective_date_issues(
@@ -199,6 +245,7 @@ def _build_result(
     rule_ids: set[str],
     source_ids: set[str],
     scheme_result: SchemeEvaluationResult | None,
+    authoritative: bool = False,
 ) -> EligibilityGateResult:
     return EligibilityGateResult(
         scheme_id=scheme_id,
@@ -208,6 +255,7 @@ def _build_result(
         rule_ids=tuple(sorted(rule_ids)),
         source_ids=tuple(sorted(source_ids)),
         scheme_result=scheme_result,
+        authoritative=authoritative,
     )
 
 
@@ -215,10 +263,11 @@ def evaluate_eligibility_with_gates(
     scheme: SchemeRecord,
     rules: Sequence[EligibilityRuleRecord],
     sources: Sequence[SourceRecord],
-    applicant: dict[str, Any],
+    applicant: ApplicantFacts | dict[str, Any],
     evaluation_date: date,
     evaluated_at: datetime,
     policy: EligibilityGatePolicy,
+    vertical: PolicyVertical | str | None = None,
 ) -> EligibilityGateResult:
     """Apply explicit verification/freshness gates, then aggregate eligible rules.
 
@@ -228,15 +277,178 @@ def evaluate_eligibility_with_gates(
     """
     scheme_id = scheme.scheme_id
     referenced_rule_ids = set(scheme.eligibility_rule_ids)
-    supplied_rule_ids = {rule.rule_id for rule in rules}
-    result_rule_ids = referenced_rule_ids | supplied_rule_ids
+    valid_vertical: PolicyVertical | None
+    try:
+        valid_vertical = PolicyVertical(vertical) if vertical is not None else None
+    except ValueError:
+        valid_vertical = None
+    applicable_scopes = [PolicyScope.SCHEME_WIDE]
+    if valid_vertical is not None:
+        applicable_scopes.append(PolicyScope(valid_vertical.value))
     required_source_ids = set(scheme.source_ids)
+    selected_criteria = []
+    for scope in applicable_scopes:
+        scope_inventory = scheme.policy_inventory.scheme_wide if scope is PolicyScope.SCHEME_WIDE else scheme.policy_inventory.verticals.get(valid_vertical)
+        if scope_inventory:
+            selected_criteria.extend(scope_inventory.criteria)
+            for criterion in scope_inventory.criteria:
+                if criterion.classification is PolicyClassification.MANDATORY_ELIGIBILITY:
+                    required_source_ids.update(criterion.source_ids)
+    # Only mandatory applicant conditions participate in the eligibility
+    # aggregation. Other policy classifications remain in the inventory for
+    # review and later ranking/project/workflow processing.
+    selected_rule_ids = {
+        rule_id
+        for criterion in selected_criteria
+        if criterion.classification is PolicyClassification.MANDATORY_ELIGIBILITY
+        and criterion.disposition is CriterionDisposition.IMPLEMENTED
+        for rule_id in criterion.rule_ids
+    }
+    invalid_nonmandatory_mappings = [
+        (criterion, rule_id)
+        for criterion in selected_criteria
+        if criterion.classification is not PolicyClassification.MANDATORY_ELIGIBILITY
+        for rule_id in criterion.rule_ids
+    ]
+    invalid_nonmandatory_implementations = [
+        criterion
+        for criterion in selected_criteria
+        if criterion.classification is not PolicyClassification.MANDATORY_ELIGIBILITY
+        and criterion.disposition is CriterionDisposition.IMPLEMENTED
+    ]
+    all_inventory_rule_ids: set[str] = set()
+    all_inventory_source_ids = set(scheme.source_ids)
+    rule_mapping_locations: dict[str, list[tuple[PolicyScope, str, PolicyClassification]]] = {}
+    scope_inventory_pairs = [(PolicyScope.SCHEME_WIDE, scheme.policy_inventory.scheme_wide)] + [
+        (PolicyScope(vertical.value), scope_inventory)
+        for vertical, scope_inventory in scheme.policy_inventory.verticals.items()
+    ]
+    for scope, scope_inventory in scope_inventory_pairs:
+        all_inventory_rule_ids.update(rule_id for criterion in scope_inventory.criteria for rule_id in criterion.rule_ids)
+        all_inventory_source_ids.update(source_id for criterion in scope_inventory.criteria for source_id in criterion.source_ids)
+        for criterion in scope_inventory.criteria:
+            for rule_id in criterion.rule_ids:
+                rule_mapping_locations.setdefault(rule_id, []).append((scope, criterion.criterion_id, criterion.classification))
     for rule in rules:
+        if rule.rule_id in all_inventory_rule_ids and rule.scheme_id == scheme_id:
+            all_inventory_source_ids.update(rule.source_ids)
+    rules_by_id = {rule.rule_id: rule for rule in rules}
+    selected_rules = [rules_by_id[rule_id] for rule_id in sorted(selected_rule_ids) if rule_id in rules_by_id]
+    selected_supplied_rule_ids = [rule.rule_id for rule in rules if rule.rule_id in selected_rule_ids]
+    invalid_extra_rules = [rule for rule in rules if rule.rule_id not in referenced_rule_ids and rule.rule_id not in all_inventory_rule_ids]
+    invalid_referenced_rules = [rule for rule in rules if rule.rule_id in referenced_rule_ids and (rule.scheme_id != scheme_id or rule.rule_id not in all_inventory_rule_ids)]
+    result_rule_ids = (
+        selected_rule_ids
+        | set(selected_supplied_rule_ids)
+        | {rule.rule_id for rule in invalid_extra_rules + invalid_referenced_rules}
+        | {rule_id for _, rule_id in invalid_nonmandatory_mappings}
+    )
+    for rule in selected_rules:
         required_source_ids.update(rule.source_ids)
-    supplied_source_ids = {source.source_id for source in sources}
+    # Preserve source diagnostics for malformed extra/cross-scheme records, but
+    # do not let correctly inventoried rules for another vertical affect this one.
+    for rule in invalid_extra_rules + invalid_referenced_rules:
+        if rule.scheme_id != scheme_id or rule.rule_id not in referenced_rule_ids:
+            required_source_ids.update(rule.source_ids)
+    for _, rule_id in invalid_nonmandatory_mappings:
+        if rule_id in rules_by_id:
+            required_source_ids.update(rules_by_id[rule_id].source_ids)
+    unrelated_vertical_source_ids = all_inventory_source_ids - required_source_ids
+    unexpected_sources = {source.source_id for source in sources} - required_source_ids - unrelated_vertical_source_ids
+    required_source_ids.update(unexpected_sources)
+    relevant_sources = [source for source in sources if source.source_id in required_source_ids]
+    supplied_source_ids = {source.source_id for source in relevant_sources}
     result_source_ids = required_source_ids | supplied_source_ids
 
     issues: list[EligibilityGateIssue] = []
+    if not selected_rule_ids:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
+    if unexpected_sources:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_SOURCE_SET))
+        for source_id in sorted(unexpected_sources):
+            issues.append(EligibilityGateIssue(GateRecordType.SOURCE, source_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_SOURCE_SET))
+    if valid_vertical is None:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_INVENTORY_INCOMPLETE))
+    else:
+        for scope in applicable_scopes:
+            issues.extend(_inventory_scope_issues(scheme, scope, policy))
+    if len(selected_supplied_rule_ids) != len(set(selected_supplied_rule_ids)):
+        for rule_id, count in Counter(selected_supplied_rule_ids).items():
+            if count > 1:
+                issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    for rule in invalid_extra_rules:
+        issues.append(EligibilityGateIssue(GateRecordType.RULE, rule.rule_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    if invalid_extra_rules or invalid_referenced_rules or (referenced_rule_ids - all_inventory_rule_ids):
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    if len({criterion.criterion_id for criterion in selected_criteria}) != len(selected_criteria):
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+    for criterion, rule_id in invalid_nonmandatory_mappings:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+        issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    for criterion in invalid_nonmandatory_implementations:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    for rule_id, locations in rule_mapping_locations.items():
+        if len(locations) > 1 and (rule_id in selected_rule_ids or rule_id in referenced_rule_ids):
+            issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+    for missing_mapping_id in referenced_rule_ids - all_inventory_rule_ids:
+        issues.append(EligibilityGateIssue(GateRecordType.RULE, missing_mapping_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
+    for rule in invalid_referenced_rules:
+        issues.append(EligibilityGateIssue(GateRecordType.RULE, rule.rule_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+    selected_group_locations: dict[str, set[tuple[PolicyScope, str]]] = {}
+    selected_group_rule_ids: dict[str, list[str]] = {}
+    selected_group_operators: dict[str, set[Any]] = {}
+    for rule in selected_rules:
+        if not (isinstance(rule.group_operator, GroupOperator) and rule.group_operator in (GroupOperator.ALL_OF, GroupOperator.ANY_OF)):
+            issues.append(EligibilityGateIssue(GateRecordType.RULE, rule.rule_id, EligibilityGateIssueCode.INVALID_GROUP_OPERATOR))
+        selected_group_locations.setdefault(rule.group_id, set()).add((rule.policy_scope, rule.criterion_id))
+        selected_group_rule_ids.setdefault(rule.group_id, []).append(rule.rule_id)
+        selected_group_operators.setdefault(rule.group_id, set()).add(rule.group_operator)
+    for group_id, operators in selected_group_operators.items():
+        if len(operators) > 1:
+            for rule_id in selected_group_rule_ids[group_id]:
+                issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.INVALID_GROUP_OPERATOR))
+    for group_id, locations in selected_group_locations.items():
+        if len(locations) > 1:
+            for rule_id in selected_group_rule_ids[group_id]:
+                issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+    for criterion in selected_criteria:
+        if criterion.classification is PolicyClassification.MANDATORY_ELIGIBILITY and not criterion.source_ids:
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_SOURCE_REFERENCE_MISSING))
+        if not _has_review_metadata(criterion.reviewed_at, criterion.reviewed_by) or criterion.reviewed_by not in policy.authorized_policy_reviewers:
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID))
+        if criterion.classification.value == "mandatory_eligibility" and criterion.disposition is CriterionDisposition.UNRESOLVED:
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_CRITERION_UNRESOLVED))
+        if criterion.classification.value == "mandatory_eligibility" and criterion.disposition is CriterionDisposition.IMPLEMENTED and not criterion.rule_ids:
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
+        if criterion.disposition is CriterionDisposition.NOT_APPLICABLE:
+            if (not criterion.reviewed_by or criterion.reviewed_by not in policy.authorized_policy_reviewers or not _has_review_metadata(criterion.reviewed_at, criterion.reviewed_by)):
+                issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_INVENTORY_ATTESTATION_INVALID))
+    if selected_rule_ids != {rule_id for criterion in selected_criteria for rule_id in criterion.rule_ids}:
+        issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
+    for rule_id in selected_rule_ids:
+        rule = rules_by_id.get(rule_id)
+        if rule is None or rule_id not in referenced_rule_ids:
+            issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, scheme_id, EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET))
+            continue
+        mapped_with_scope = []
+        for scope in applicable_scopes:
+            scope_inventory = scheme.policy_inventory.scheme_wide if scope is PolicyScope.SCHEME_WIDE else scheme.policy_inventory.verticals.get(valid_vertical)
+            if scope_inventory:
+                mapped_with_scope.extend((scope, criterion) for criterion in scope_inventory.criteria if rule_id in criterion.rule_ids)
+        if len(mapped_with_scope) != 1 or rule.criterion_id != mapped_with_scope[0][1].criterion_id or rule.policy_scope is not mapped_with_scope[0][0]:
+            issues.append(EligibilityGateIssue(GateRecordType.RULE, rule_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_INVALID))
+    for criterion in selected_criteria:
+        if (
+            criterion.classification is PolicyClassification.MANDATORY_ELIGIBILITY
+            and criterion.disposition is CriterionDisposition.IMPLEMENTED
+            and not criterion.rule_ids
+        ):
+            issues.append(EligibilityGateIssue(GateRecordType.SCHEME, criterion.criterion_id, EligibilityGateIssueCode.POLICY_RULE_MAPPING_MISSING))
     valid_evaluation_date = _is_plain_date(evaluation_date)
     valid_evaluated_at = _is_aware(evaluated_at)
     if not valid_evaluation_date:
@@ -311,29 +523,7 @@ def evaluate_eligibility_with_gates(
         )
     )
 
-    supplied_rule_ids_list = [rule.rule_id for rule in rules]
-    for rule_id, count in Counter(supplied_rule_ids_list).items():
-        if count > 1:
-            issues.append(
-                EligibilityGateIssue(
-                    GateRecordType.RULE,
-                    rule_id,
-                    EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET,
-                )
-            )
-    if (
-        len(supplied_rule_ids_list) != len(set(supplied_rule_ids_list))
-        or supplied_rule_ids != referenced_rule_ids
-        or any(rule.scheme_id != scheme_id for rule in rules)
-    ):
-        issues.append(
-            EligibilityGateIssue(
-                GateRecordType.SCHEME,
-                scheme_id,
-                EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET,
-            )
-        )
-    for missing_id in referenced_rule_ids - supplied_rule_ids:
+    for missing_id in selected_rule_ids - set(selected_supplied_rule_ids):
         issues.append(
             EligibilityGateIssue(
                 GateRecordType.RULE,
@@ -341,16 +531,7 @@ def evaluate_eligibility_with_gates(
                 EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET,
             )
         )
-    for extra_id in supplied_rule_ids - referenced_rule_ids:
-        issues.append(
-            EligibilityGateIssue(
-                GateRecordType.RULE,
-                extra_id,
-                EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET,
-            )
-        )
-
-    for rule in rules:
+    for rule in selected_rules:
         if rule.scheme_id != scheme_id:
             issues.append(
                 EligibilityGateIssue(
@@ -359,6 +540,7 @@ def evaluate_eligibility_with_gates(
                     EligibilityGateIssueCode.INVALID_OR_INCOMPLETE_RULE_SET,
                 )
             )
+    for rule in selected_rules:
         if rule.verification_status is not RuleVerificationStatus.REVIEWED:
             issues.append(
                 EligibilityGateIssue(
@@ -367,15 +549,21 @@ def evaluate_eligibility_with_gates(
                     EligibilityGateIssueCode.RULE_NOT_REVIEWED,
                 )
             )
-        if (
-            rule.verification_status is RuleVerificationStatus.REVIEWED
-            and not _has_review_metadata(rule.reviewed_at, rule.reviewed_by)
+        if rule.verification_status is RuleVerificationStatus.REVIEWED and (
+            not _has_review_metadata(rule.reviewed_at, rule.reviewed_by)
+            or rule.reviewed_by not in policy.authorized_policy_reviewers
         ):
+            review_issue = (
+                EligibilityGateIssueCode.RULE_NOT_REVIEWED
+                if _has_review_metadata(rule.reviewed_at, rule.reviewed_by)
+                and rule.reviewed_by not in policy.authorized_policy_reviewers
+                else EligibilityGateIssueCode.MISSING_REVIEW_METADATA
+            )
             issues.append(
                 EligibilityGateIssue(
                     GateRecordType.RULE,
                     rule.rule_id,
-                    EligibilityGateIssueCode.MISSING_REVIEW_METADATA,
+                    review_issue,
                 )
             )
         issues.extend(
@@ -389,7 +577,7 @@ def evaluate_eligibility_with_gates(
             )
         )
 
-    supplied_source_ids_list = [source.source_id for source in sources]
+    supplied_source_ids_list = [source.source_id for source in relevant_sources]
     for source_id, count in Counter(supplied_source_ids_list).items():
         if count > 1:
             issues.append(
@@ -427,7 +615,7 @@ def evaluate_eligibility_with_gates(
             )
         )
 
-    for source in sources:
+    for source in relevant_sources:
         if source.verification_status is SourceVerificationStatus.UNAVAILABLE:
             status_issue = EligibilityGateIssueCode.SOURCE_UNAVAILABLE
         elif source.verification_status is SourceVerificationStatus.SUPERSEDED:
@@ -499,18 +687,29 @@ def evaluate_eligibility_with_gates(
                     )
                 )
 
+    # Collect applicant evidence issues even when another independent gate fails.
+    for rule in selected_rules:
+        evaluated = evaluate_rule(rule, applicant, evaluated_at=evaluated_at)
+        evidence_codes = {
+            "fact_evidence_insufficient": EligibilityGateIssueCode.FACT_EVIDENCE_INSUFFICIENT,
+            "fact_evidence_missing": EligibilityGateIssueCode.FACT_EVIDENCE_MISSING,
+            "fact_evidence_stale": EligibilityGateIssueCode.FACT_EVIDENCE_STALE,
+            "fact_evidence_policy_missing": EligibilityGateIssueCode.FACT_EVIDENCE_POLICY_MISSING,
+            "applicant_field_missing": EligibilityGateIssueCode.FACT_EVIDENCE_MISSING,
+            "applicant_value_null": EligibilityGateIssueCode.FACT_EVIDENCE_MISSING,
+            "applicant_value_type_mismatch": EligibilityGateIssueCode.FACT_EVIDENCE_INVALID,
+        }
+        if evaluated.reason_code.value in evidence_codes:
+            issue_code = evidence_codes[evaluated.reason_code.value]
+            if evaluated.reason_code.value == "fact_evidence_insufficient" and isinstance(applicant, ApplicantFacts):
+                fact = applicant.facts.get(rule.field.removeprefix("applicant."))
+                if fact is not None and fact.verification_status is FactVerificationStatus.UNVERIFIED:
+                    issue_code = EligibilityGateIssueCode.FACT_NOT_VERIFIED
+            issues.append(EligibilityGateIssue(GateRecordType.RULE, rule.rule_id, issue_code))
     if issues:
-        return _build_result(
-            scheme_id=scheme_id,
-            outcome=EvaluationOutcome.UNKNOWN,
-            gates_passed=False,
-            issues=issues,
-            rule_ids=result_rule_ids,
-            source_ids=result_source_ids,
-            scheme_result=None,
-        )
-
-    scheme_result = evaluate_scheme(scheme, rules, applicant)
+        return _build_result(scheme_id=scheme_id, outcome=EvaluationOutcome.UNKNOWN, gates_passed=False, issues=issues, rule_ids=result_rule_ids, source_ids=result_source_ids, scheme_result=None)
+    facts = applicant
+    scheme_result = evaluate_scheme(scheme, selected_rules, facts, applicable_rule_ids=sorted(selected_rule_ids), evaluated_at=evaluated_at)
     return _build_result(
         scheme_id=scheme_id,
         outcome=scheme_result.outcome,
@@ -519,4 +718,5 @@ def evaluate_eligibility_with_gates(
         rule_ids=result_rule_ids,
         source_ids=result_source_ids,
         scheme_result=scheme_result,
+        authoritative=True,
     )

@@ -49,11 +49,15 @@ uvicorn app.main:app --reload
 
 ### Eligibility evaluation API
 
-`POST /api/v1/schemes/{scheme_id}/eligibility/evaluate` accepts the applicant
-JSON object directly as its body. For example, if a rule uses
-`applicant.age_years`, send `{"applicant":{"age_years":25}}`; there is no
-additional request envelope. Applicant data is evaluated in memory and is not
-persisted or returned.
+`POST /api/v1/schemes/{scheme_id}/eligibility/evaluate` requires a vertical and
+fact envelope, for example `{"vertical":"blc","facts":{"age_years":
+{"fact_id":"age_years","value":25}}}`. Client facts are always treated as
+self-declared; attempts to send provenance, verification status or reviewer
+identity are rejected. Legacy raw-dictionary bodies return 422 with
+`unsupported_legacy_input`. A trusted server-side `applicant_fact_provider`
+integration may enrich facts only after verifying independent evidence. No
+provider is configured by default, so evidence-dependent rules return unknown.
+Applicant data is evaluated in memory and is not persisted or returned.
 
 The endpoint is disabled by default. It returns `503` unless
 `ELIGIBILITY_API_ENABLED=true`, `ENVIRONMENT` is `development` or `test`, and
@@ -63,6 +67,7 @@ both policy settings below are configured:
 ELIGIBILITY_MAX_SOURCE_AGE_DAYS=30
 ELIGIBILITY_MISSING_EFFECTIVE_DATE_POLICY=unknown
 ELIGIBILITY_EVALUATION_TIMEZONE=Asia/Kolkata
+ELIGIBILITY_POLICY_REVIEWERS=[]
 ```
 
 Choose the maximum age and missing-date policy explicitly for each environment;
@@ -71,6 +76,21 @@ evaluation date and timestamp from one server-side UTC clock read. A successful
 verification gate only permits deterministic rule aggregation; it does not
 prove eligibility or replace an official decision. Responses include gate
 issues and rule/source provenance, but not applicant or source-document data.
+An `authoritative` assessment flag is true only when policy completeness,
+review, source and evidence gates passed; it means reviewed configured criteria
+were assessed and is not a government adjudication. Inventory attestations
+bind each scope and version to the canonical criteria digest and a snapshot of
+the reviewed criteria. The attesting reviewer ID must appear in
+`ELIGIBILITY_POLICY_REVIEWERS`, a server-controlled JSON array. This allowlist
+does not authenticate the human reviewer. Mapped rules must also be reviewed
+by an authorized reviewer. Only `mandatory_eligibility` criteria map to
+applicant eligibility rules. Preferences, project conditions and administrative
+processes remain in the inventory for separate handling. `any_of` alternatives
+must belong to one criterion and scope; distinct mandatory criteria combine
+conjunctively. Absent legacy inventories load as incomplete, and absent rule
+evidence requirements default to `officially_verified`. Non-self-declared facts
+also require an explicit per-rule `fact_max_age_days`; otherwise they fail
+closed.
 
 The route uses existing database records only and performs reads without
 persisting applicant data. CORS allows only configured origins and is not an

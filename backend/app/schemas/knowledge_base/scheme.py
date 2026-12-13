@@ -16,6 +16,7 @@ from .common import (
     UniqueRecordIds,
     UriString,
 )
+from .policy_inventory import EligibilityPolicyInventory
 
 
 class Category(StrEnum):
@@ -107,6 +108,8 @@ class SchemeRecord(StrictModel):
     summary: NonEmptyString
     benefits: list[Benefit]
     eligibility_rule_ids: UniqueRecordIds
+    # Absent in pre-inventory payloads => incomplete, never complete by default.
+    policy_inventory: EligibilityPolicyInventory = Field(default_factory=EligibilityPolicyInventory)
     required_documents: list[DocumentRequirement]
     application_steps: list[ApplicationStep]
     official_portal_url: UriString | None = None

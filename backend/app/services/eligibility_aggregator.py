@@ -11,12 +11,14 @@ from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Sequence
+from datetime import datetime
 
 from app.schemas.knowledge_base import (
     EligibilityRuleRecord,
     GroupOperator,
     SchemeRecord,
 )
+from app.schemas.applicant_facts import ApplicantFacts
 
 from .eligibility_evaluator import (
     EvaluationOutcome,
@@ -32,6 +34,7 @@ class GroupEvaluationReason(StrEnum):
     AT_LEAST_ONE_CONDITION_PASSED = "at_least_one_condition_passed"
     ALL_CONDITIONS_FAILED = "all_conditions_failed"
     INVALID_GROUP_DEFINITION = "invalid_group_definition"
+    INVALID_GROUP_OPERATOR = "invalid_group_operator"
 
 
 class SchemeEvaluationReason(StrEnum):
@@ -50,6 +53,7 @@ class GroupEvaluationResult:
     outcome: EvaluationOutcome
     reason_code: GroupEvaluationReason
     condition_results: tuple[RuleEvaluationResult, ...]
+    authoritative: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +62,7 @@ class SchemeEvaluationResult:
     outcome: EvaluationOutcome
     reason_code: SchemeEvaluationReason
     group_results: tuple[GroupEvaluationResult, ...]
+    authoritative: bool = False
 
 
 def _condition_sort_key(result: RuleEvaluationResult) -> tuple[Any, ...]:
@@ -71,18 +76,39 @@ def _condition_sort_key(result: RuleEvaluationResult) -> tuple[Any, ...]:
     )
 
 
+def _is_valid_group_operator(group_operator: Any) -> bool:
+    return isinstance(group_operator, GroupOperator) and group_operator in (
+        GroupOperator.ALL_OF,
+        GroupOperator.ANY_OF,
+    )
+
+
 def evaluate_group(
     scheme_id: str,
     group_id: str,
     group_operator: GroupOperator,
     rules: Sequence[EligibilityRuleRecord],
-    applicant: dict[str, Any],
+    applicant: ApplicantFacts | dict[str, Any],
+    *,
+    evaluated_at: datetime | None = None,
 ) -> GroupEvaluationResult:
     """Evaluate all atomic conditions in one group using three-state logic."""
+    if not _is_valid_group_operator(group_operator) or any(
+        not _is_valid_group_operator(rule.group_operator) for rule in rules
+    ):
+        return GroupEvaluationResult(
+            scheme_id=scheme_id,
+            group_id=group_id,
+            group_operator=group_operator,
+            outcome=EvaluationOutcome.UNKNOWN,
+            reason_code=GroupEvaluationReason.INVALID_GROUP_OPERATOR,
+            condition_results=(),
+        )
+
     ordered_rules = sorted(rules, key=lambda rule: rule.rule_id)
     condition_results = tuple(
         sorted(
-            (evaluate_rule(rule, applicant) for rule in ordered_rules),
+            (evaluate_rule(rule, applicant, evaluated_at=evaluated_at) for rule in ordered_rules),
             key=_condition_sort_key,
         )
     )
@@ -94,6 +120,8 @@ def evaluate_group(
             rule.scheme_id == scheme_id
             and rule.group_id == group_id
             and rule.group_operator is group_operator
+            and rule.criterion_id == ordered_rules[0].criterion_id
+            and rule.policy_scope is ordered_rules[0].policy_scope
             for rule in ordered_rules
         )
     )
@@ -119,7 +147,7 @@ def evaluate_group(
         else:
             outcome = EvaluationOutcome.PASS
             reason = GroupEvaluationReason.ALL_CONDITIONS_PASSED
-    else:
+    elif group_operator is GroupOperator.ANY_OF:
         if EvaluationOutcome.PASS in outcomes:
             outcome = EvaluationOutcome.PASS
             reason = GroupEvaluationReason.AT_LEAST_ONE_CONDITION_PASSED
@@ -129,6 +157,15 @@ def evaluate_group(
         else:
             outcome = EvaluationOutcome.FAIL
             reason = GroupEvaluationReason.ALL_CONDITIONS_FAILED
+    else:
+        return GroupEvaluationResult(
+            scheme_id=scheme_id,
+            group_id=group_id,
+            group_operator=group_operator,
+            outcome=EvaluationOutcome.UNKNOWN,
+            reason_code=GroupEvaluationReason.INVALID_GROUP_OPERATOR,
+            condition_results=condition_results,
+        )
 
     return GroupEvaluationResult(
         scheme_id=scheme_id,
@@ -157,11 +194,14 @@ def _scheme_result(
 def evaluate_scheme(
     scheme: SchemeRecord,
     rules: Sequence[EligibilityRuleRecord],
-    applicant: dict[str, Any],
+    applicant: ApplicantFacts | dict[str, Any],
+    *,
+    applicable_rule_ids: Sequence[str] | None = None,
+    evaluated_at: datetime | None = None,
 ) -> SchemeEvaluationResult:
     """Aggregate a complete scheme rule set; this is not a final eligibility decision."""
     scheme_id = scheme.scheme_id
-    referenced_ids = tuple(scheme.eligibility_rule_ids)
+    referenced_ids = tuple(applicable_rule_ids if applicable_rule_ids is not None else scheme.eligibility_rule_ids)
     if not referenced_ids or not rules:
         return _scheme_result(
             scheme_id,
@@ -173,6 +213,7 @@ def evaluate_scheme(
     if (
         len(supplied_ids) != len(set(supplied_ids))
         or set(supplied_ids) != set(referenced_ids)
+        or not set(referenced_ids).issubset(set(scheme.eligibility_rule_ids))
         or any(rule.scheme_id != scheme_id for rule in rules)
     ):
         return _scheme_result(
@@ -197,6 +238,7 @@ def evaluate_scheme(
                 group_operator,
                 group_rules,
                 applicant,
+                evaluated_at=evaluated_at,
             )
         )
 

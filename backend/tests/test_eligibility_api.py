@@ -20,7 +20,13 @@ from app.db.models import EligibilityRuleORM, SchemeORM, SourceORM
 from app.db.repositories import EligibilityRuleRepository, SchemeRepository, SourceRepository
 from app.db.session import get_db_session
 from app.main import create_app
-from app.schemas.knowledge_base import EligibilityRuleRecord, SchemeRecord, SourceRecord
+from app.schemas.knowledge_base import EligibilityRuleRecord, GroupOperator, RuleOperator, SchemeRecord, SourceRecord
+from app.schemas.applicant_facts import ApplicantFact, ApplicantFacts
+from app.schemas.knowledge_base import (
+    CriterionDisposition, InventoryAttestation, PolicyClassification,
+    PolicyCriterion, PolicyScope, PolicyScopeInventory, PolicyVertical,
+)
+from app.schemas.knowledge_base.policy_inventory import EligibilityPolicyInventory, criteria_digest
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +53,8 @@ def _records(
         rule_data.update(
             rule_id=rule_id,
             scheme_id=scheme_id,
+            group_id=f"GROUP_{index}",
+            group_operator="all_of",
             criterion_id=f"criterion_{index}",
             field="applicant.age_years",
             source_ids=[source_id],
@@ -56,10 +64,27 @@ def _records(
             effective_from="2020-01-01",
             effective_until="2099-12-31",
             rule_version=index,
+            policy_scope="scheme_wide",
+            minimum_evidence_level="officially_verified",
+            fact_max_age_days=30,
         )
         rules_data.append(rule_data)
 
     scheme_data = _fixture("schemes/SCH-KA-0001.json")
+    criteria = [PolicyCriterion(
+        criterion_id=item["criterion_id"], classification=PolicyClassification.MANDATORY_ELIGIBILITY,
+        disposition=CriterionDisposition.IMPLEMENTED, source_ids=[source_id], rule_ids=[item["rule_id"]],
+        reviewed_at="2026-01-01T00:00:00Z", reviewed_by="test-reviewer",
+    ) for item in rules_data]
+    def scope(scope_name: str, values: list[PolicyCriterion]) -> PolicyScopeInventory:
+        return PolicyScopeInventory(status="complete", version=1, criteria=values, attestation_history=[InventoryAttestation(
+            version=1, scope=scope_name, criteria_snapshot=values, criteria_digest=criteria_digest(values),
+            attested_at="2026-01-01T00:00:00Z", attested_by="test-reviewer",
+        )])
+    inventory = EligibilityPolicyInventory(
+        scheme_wide=scope("scheme_wide", criteria),
+        verticals={PolicyVertical(name): scope(name, []) for name in ("blc", "ahp", "arh", "iss")},
+    )
     scheme_data.update(
         scheme_id=scheme_id,
         eligibility_rule_ids=ids,
@@ -71,6 +96,7 @@ def _records(
         verification_status="reviewed",
         last_verified_at="2026-01-01T00:00:00Z",
         reviewed_by="test-reviewer",
+        policy_inventory=inventory.model_dump(mode="json"),
     )
     source_data = _fixture("sources/SRC-KA-0001.json")
     source_data.update(
@@ -97,8 +123,16 @@ def api(tmp_path: Path):
         eligibility_api_enabled=True,
         eligibility_max_source_age_days=30,
         eligibility_missing_effective_date_policy="unknown",
+        eligibility_policy_reviewers=["test-reviewer"],
     )
     app = create_app(settings)
+    def trusted_fact_provider(scheme_id: str, vertical: PolicyVertical, facts: ApplicantFacts) -> ApplicantFacts:
+        return ApplicantFacts(facts={key: ApplicantFact(
+            fact_id=fact.fact_id, value=fact.value, provenance="officially_verified",
+            verification_status="verified", evidence_reference=f"evidence:test:{scheme_id}:{key}",
+            verified_at=FIXED_NOW - timedelta(days=1), verified_by="test-verifier",
+        ) for key, fact in facts.facts.items()})
+    app.state.applicant_fact_provider = trusted_fact_provider
     from app.db.session import create_engine_for_url
 
     engine = create_engine_for_url(database_url)
@@ -128,9 +162,18 @@ def _seed(factory: sessionmaker[Session], scheme: SchemeRecord, rules: list[Elig
 
 
 def _evaluate(client: TestClient, scheme_id: str = "SCH-KA-0001", applicant: object | None = None):
+    if applicant is None:
+        payload = {"vertical": "blc", "facts": {"age_years": {"fact_id": "age_years", "value": 25}}}
+    elif isinstance(applicant, dict) and "vertical" in applicant:
+        payload = applicant
+    elif isinstance(applicant, dict):
+        raw = applicant.get("applicant", applicant)
+        payload = {"vertical": "blc", "facts": {key: {"fact_id": key, "value": value} for key, value in raw.items()}}
+    else:
+        payload = applicant
     return client.post(
         f"/api/v1/schemes/{scheme_id}/eligibility/evaluate",
-        json={"applicant": {"age_years": 25}} if applicant is None else applicant,
+        json=payload,
     )
 
 
@@ -196,6 +239,91 @@ def test_complete_dataset_returns_typed_result_and_provenance(api) -> None:
     assert condition["criterion_id"] == rules[0].criterion_id
     assert condition["source_ids"] == [source.source_id]
     assert condition["rule_version"] == rules[0].rule_version
+    assert body["authoritative"] is True
+    assert body["vertical"] == "blc"
+    assert body["scheme_result"]["authoritative"] is False
+
+
+def test_client_facts_without_trusted_provider_remain_self_declared(api) -> None:
+    client, app, factory, _ = api
+    scheme, rules, source = _records()
+    _seed(factory, scheme, rules, [source])
+    del app.state.applicant_fact_provider
+    response = _evaluate(client)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["outcome"] == "unknown"
+    assert body["authoritative"] is False
+    assert any(issue["reason_code"] == "fact_not_verified" for issue in body["issues"])
+
+
+def test_client_cannot_forge_fact_provenance_or_verifier(api) -> None:
+    client, _, _, _ = api
+    response = _evaluate(client, applicant={"vertical": "blc", "facts": {
+        "age_years": {"fact_id": "age_years", "value": "sentinel-content", "provenance": "officially_verified", "verified_by": "government"}
+    }})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert "sentinel-content" not in response.text
+    assert "government" not in response.text
+
+
+def test_api_does_not_apply_any_of_across_distinct_mandatory_criteria(api) -> None:
+    client, _, factory, _ = api
+    scheme, rules, source = _records(rule_count=2)
+    rules[0] = rules[0].model_copy(update={"group_id": "MIXED", "group_operator": GroupOperator.ANY_OF})
+    rules[1] = rules[1].model_copy(update={
+        "group_id": "MIXED", "group_operator": GroupOperator.ANY_OF,
+        "operator": RuleOperator.EQUALS, "expected_value": 17,
+    })
+    _seed(factory, scheme, rules, [source])
+    response = _evaluate(client, applicant={"vertical": "blc", "facts": {
+        "age_years": {"fact_id": "age_years", "value": 17},
+    }})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["outcome"] == "unknown"
+    assert body["authoritative"] is False
+    assert any(issue["reason_code"] == "policy_rule_mapping_invalid" for issue in body["issues"])
+
+
+def test_api_preference_facts_do_not_change_mandatory_eligibility(api) -> None:
+    client, _, factory, _ = api
+    scheme, rules, source = _records()
+    preference = PolicyCriterion(
+        criterion_id="priority_group", classification=PolicyClassification.PREFERENCE,
+        disposition=CriterionDisposition.UNRESOLVED, source_ids=[source.source_id],
+        reviewed_at="2026-01-01T00:00:00Z", reviewed_by="test-reviewer",
+    )
+    criteria = [*scheme.policy_inventory.scheme_wide.criteria, preference]
+    scope = PolicyScopeInventory(
+        status="complete", version=scheme.policy_inventory.scheme_wide.version, criteria=criteria,
+        attestation_history=[InventoryAttestation(
+            version=scheme.policy_inventory.scheme_wide.version, scope=PolicyScope.SCHEME_WIDE,
+            criteria_snapshot=criteria, criteria_digest=criteria_digest(criteria),
+            attested_at="2026-01-01T00:00:00Z", attested_by="test-reviewer",
+        )],
+    )
+    scheme = scheme.model_copy(update={
+        "policy_inventory": scheme.policy_inventory.model_copy(update={"scheme_wide": scope}),
+    })
+    _seed(factory, scheme, rules, [source])
+    outcomes = []
+    for preference_value in (False, True):
+        response = _evaluate(client, applicant={"vertical": "blc", "facts": {
+            "age_years": {"fact_id": "age_years", "value": 25},
+            "priority_preference": {"fact_id": "priority_preference", "value": preference_value},
+        }})
+        assert response.status_code == 200
+        outcomes.append((response.json()["outcome"], response.json()["authoritative"]))
+    assert outcomes == [("pass", True), ("pass", True)]
+
+
+def test_legacy_raw_dictionary_is_rejected_with_stable_code(api) -> None:
+    client, _, _, _ = api
+    response = client.post("/api/v1/schemes/SCH-KA-0001/eligibility/evaluate", json={"applicant": {"age_years": 25}})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "unsupported_legacy_input"
 
 
 def test_missing_scheme_returns_structured_404(api) -> None:
@@ -313,7 +441,7 @@ def test_disabled_and_forbidden_environment_return_503(tmp_path: Path) -> None:
             eligibility_missing_effective_date_policy="unknown",
         )
         response = TestClient(create_app(settings), raise_server_exceptions=False).post(
-            "/api/v1/schemes/SCH-KA-0001/eligibility/evaluate", json={}
+            "/api/v1/schemes/SCH-KA-0001/eligibility/evaluate", json={"vertical": "blc", "facts": {}}
         )
         assert response.status_code == 503
 
@@ -326,7 +454,7 @@ def test_missing_policy_returns_503_without_database_access(tmp_path: Path) -> N
         eligibility_api_enabled=True,
     )
     response = TestClient(create_app(settings), raise_server_exceptions=False).post(
-        "/api/v1/schemes/SCH-KA-0001/eligibility/evaluate", json={}
+        "/api/v1/schemes/SCH-KA-0001/eligibility/evaluate", json={"vertical": "blc", "facts": {}}
     )
     assert response.status_code == 503
     assert not (tmp_path / "not-created.db").exists()
@@ -348,7 +476,7 @@ def test_unknown_applicant_value_remains_unknown(api) -> None:
     response = _evaluate(client, applicant={"applicant": {"age_years": "not-an-integer"}})
     assert response.status_code == 200
     assert response.json()["outcome"] == "unknown"
-    assert response.json()["gates_passed"] is True
+    assert response.json()["gates_passed"] is False
 
 
 def test_api_uses_one_aware_timestamp_for_local_evaluation_date(api, monkeypatch) -> None:
@@ -383,7 +511,8 @@ def test_all_scheme_rules_are_loaded_past_default_page_size(api) -> None:
     assert response.status_code == 200
     body = response.json()
     assert len(body["rule_ids"]) == 101
-    assert len(body["scheme_result"]["group_results"][0]["condition_results"]) == 101
+    assert len(body["scheme_result"]["group_results"]) == 101
+    assert all(len(group["condition_results"]) == 1 for group in body["scheme_result"]["group_results"])
 
 
 def test_referenced_cross_scheme_rule_is_preserved_for_gate_validation(api) -> None:

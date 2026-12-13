@@ -16,6 +16,7 @@ from app.services.eligibility_gate import (
     GateRecordType,
 )
 from app.schemas.knowledge_base import GroupOperator
+from app.schemas.knowledge_base import PolicyVertical
 
 
 class _ResponseModel(BaseModel):
@@ -36,6 +37,7 @@ class EligibilityConditionResultResponse(_ResponseModel):
     reason_code: EvaluationReason
     source_ids: tuple[str, ...]
     rule_version: int
+    authoritative: bool = False
 
 
 class EligibilityGroupResultResponse(_ResponseModel):
@@ -45,6 +47,7 @@ class EligibilityGroupResultResponse(_ResponseModel):
     outcome: EvaluationOutcome
     reason_code: GroupEvaluationReason
     condition_results: tuple[EligibilityConditionResultResponse, ...]
+    authoritative: bool = False
 
 
 class EligibilitySchemeResultResponse(_ResponseModel):
@@ -52,6 +55,7 @@ class EligibilitySchemeResultResponse(_ResponseModel):
     outcome: EvaluationOutcome
     reason_code: SchemeEvaluationReason
     group_results: tuple[EligibilityGroupResultResponse, ...]
+    authoritative: bool = False
 
 
 class EligibilityEvaluationResponse(_ResponseModel):
@@ -64,3 +68,5 @@ class EligibilityEvaluationResponse(_ResponseModel):
     evaluation_date: date
     evaluated_at: datetime
     scheme_result: EligibilitySchemeResultResponse | None
+    vertical: PolicyVertical
+    authoritative: bool
