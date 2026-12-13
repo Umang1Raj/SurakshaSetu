@@ -34,10 +34,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = runtime_settings
     application.state.reviewer_identity_provider = build_reviewer_identity_provider(runtime_settings)
-    application.state.rag_service = RAGService(
-        runtime_settings.rag_index_dir,
-        model_name=runtime_settings.rag_embedding_model,
-    )
+    try:
+        application.state.rag_service = RAGService(
+            runtime_settings.rag_index_dir,
+            model_name=runtime_settings.rag_embedding_model,
+        )
+    except (OSError, RuntimeError, ValueError):
+        # A damaged or model-mismatched RAG index must not take down deterministic APIs.
+        application.state.rag_service = None
 
     @application.middleware("http")
     async def attach_request_id(request: Request, call_next):

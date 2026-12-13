@@ -55,6 +55,16 @@ def test_txt_document_extraction_and_sha256(tmp_path: Path) -> None:
     assert extract_document_pages(path) == [(None, "Synthetic document paragraph.")]
     assert len(sha256_file(path)) == 64
 
+def test_document_ingestion_pipeline_accepts_synthetic_text_file(tmp_path: Path) -> None:
+    document = tmp_path / "guidance.txt"
+    document.write_text("Synthetic rural housing assistance document.", encoding="utf-8")
+    service = RAGService(tmp_path / "index", embedder=FakeEmbedder())
+    result = service.ingest_document(document, source_record(), scheme_ids=["SCH-TST-0001"])
+    assert result["added_documents"] == 1
+    chunk = service.index.chunks[0]
+    assert chunk["page_number"] is None
+    assert chunk["document_sha256"] == hashlib.sha256(document.read_bytes()).hexdigest()
+
 def test_index_deduplicates_document_and_persists(tmp_path: Path) -> None:
     service, source = RAGService(tmp_path, embedder=FakeEmbedder()), source_record()
     pages = [(3, "Rural housing assistance provides support for eligible households.")]
