@@ -38,7 +38,6 @@ Request:
 {
   "query": "What does the official guideline say about housing assistance?",
   "top_k": 5,
-  "include_unverified": false,
   "scheme_id": "SCH-XX-0001"
 }
 ```
@@ -73,7 +72,7 @@ Response shape:
 }
 ```
 
-Only verified sources are returned by default. `include_unverified: true` is an internal research option that additionally permits `unverified` and `in_review` sources; their status remains explicit. Conflicting, superseded and unavailable sources, and any source with unresolved policy conflicts, are never returned as evidence. Governance warnings identify non-verified/conflicted source records present in the index. Similarity is a ranking score, not a confidence or eligibility score.
+The public query API returns verified sources only; callers cannot request unverified material through this endpoint. Internal research code may explicitly call the service layer with `include_unverified=True` to inspect `unverified` and `in_review` material, with its status retained in every result. Conflicting, superseded and unavailable sources, and any source with unresolved policy conflicts, are never returned as evidence. Governance warnings identify non-verified/conflicted source records present in the index. Similarity is a ranking score, not a confidence or eligibility score.
 
 ## Refresh and testing
 

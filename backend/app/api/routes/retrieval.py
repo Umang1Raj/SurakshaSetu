@@ -11,7 +11,7 @@ def query_retrieval(payload: RetrievalQueryRequest, request: Request) -> Retriev
         raise HTTPException(status_code=503, detail="Retrieval service is not ready.")
     try:
         result = service.query(payload.query, top_k=payload.top_k,
-            include_unverified=payload.include_unverified, scheme_id=payload.scheme_id)
+            include_unverified=False, scheme_id=payload.scheme_id)
     except (ValueError, RuntimeError) as error:
         raise HTTPException(status_code=503, detail="Retrieval service is not ready.") from error
     return RetrievalQueryResponse.model_validate(result)
