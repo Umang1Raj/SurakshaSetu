@@ -136,3 +136,47 @@ def test_town_notification_ingestion_deduplicates_and_stays_unverified() -> None
     assert summary.duplicate_count == 1
     assert accepted[0].verification_status is GeographicVerificationStatus.UNVERIFIED
     assert accepted[0].review_status == "unreviewed"
+
+
+def test_town_notification_persistence_idempotency_and_audit(tmp_path) -> None:
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from app.db.models import Base
+    from app.db.policy_review_repository import PolicyReviewRepository
+    from app.services.town_notifications import get_town_notification, list_town_notifications, submit_town_notification
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'tn.db'}", future=True)
+    Base.metadata.create_all(engine)
+
+    payload = TownNotificationRecord(
+        notification_number="UDD-2025-99",
+        issuing_authority="State Urban Development Dept",
+        state_or_ut="Karnataka",
+        publication_date=date(2025, 3, 1),
+        effective_date=date(2025, 3, 15),
+        town_name="Sample Town",
+        source_url="https://example.invalid/tn99.pdf",
+        document_digest=None,
+        verification_status=GeographicVerificationStatus.VERIFIED,
+    )
+
+    with Session(engine) as session:
+        first = submit_town_notification(session, payload, submitted_by="reviewer-1")
+        assert first.duplicate is False
+        assert first.verification_status is GeographicVerificationStatus.UNVERIFIED
+        assert first.review_status == "unreviewed"
+        assert first.document_digest is None
+
+        second = submit_town_notification(session, payload, submitted_by="reviewer-1")
+        assert second.duplicate is True
+        assert second.notification_id == first.notification_id
+
+        listed = list_town_notifications(session)
+        assert len(listed) == 1
+        fetched = get_town_notification(session, first.notification_id)
+        assert fetched is not None
+        assert fetched.notification_id == first.notification_id
+
+        events = PolicyReviewRepository(session).list_audit_events(entity_type="town_notification")
+        assert len(events) == 1
+        assert events[0].action == "submit_town_notification"

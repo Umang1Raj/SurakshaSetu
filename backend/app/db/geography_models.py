@@ -99,3 +99,31 @@ class GeographicRecordORM(Base):
     normalized_matching_fields: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
     dataset_version: Mapped[DatasetVersionORM] = relationship(back_populates="records")
+
+
+class TownNotificationORM(Base):
+    """Persistent State/UT subsequent town notification record (always unverified on intake)."""
+
+    __tablename__ = "pmay_town_notifications"
+    __table_args__ = (
+        Index("ix_pmay_town_notifications_dedupe", "dedupe_key", unique=True),
+        Index("ix_pmay_town_notifications_state", "state_or_ut"),
+    )
+
+    notification_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    dedupe_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    notification_number: Mapped[str] = mapped_column(String(200), nullable=False)
+    issuing_authority: Mapped[str] = mapped_column(String(300), nullable=False)
+    state_or_ut: Mapped[str] = mapped_column(String(128), nullable=False)
+    publication_date: Mapped[str] = mapped_column(String(32), nullable=False)
+    effective_date: Mapped[str] = mapped_column(String(32), nullable=False)
+    town_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    census_code: Mapped[str | None] = mapped_column(String(32))
+    ulb_code: Mapped[str | None] = mapped_column(String(32))
+    geographic_classification: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    document_digest: Mapped[str | None] = mapped_column(String(64))
+    review_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unreviewed")
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unverified")
+    submitted_by: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)

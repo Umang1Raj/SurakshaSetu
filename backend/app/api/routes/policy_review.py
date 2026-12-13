@@ -23,6 +23,12 @@ from app.db.session import get_db_session
 from app.services.attestation_verifier import DatabaseAttestationVerifier
 from app.services.geography_governance import decide_geographic_coverage
 from app.services.policy_readiness import assess_scheme_readiness
+from app.services.town_notifications import (
+    TownNotificationRecord,
+    get_town_notification,
+    list_town_notifications,
+    submit_town_notification,
+)
 from app.schemas.knowledge_base import (
     EligibilityRuleRecord,
     PolicyScope,
@@ -433,3 +439,62 @@ def api_get_scheme_readiness(
         attestation_verifier=DatabaseAttestationVerifier(session),
     )
     return report.model_dump(mode="json")
+
+
+@router.post("/town-notifications", status_code=status.HTTP_201_CREATED)
+def submit_town_notification_route(
+    payload: TownNotificationRecord,
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    authorize_reviewer(
+        principal,
+        required_roles=(
+            ReviewerRole.POLICY_AUTHOR,
+            ReviewerRole.POLICY_REVIEWER,
+            ReviewerRole.POLICY_APPROVER,
+            ReviewerRole.POLICY_ADMIN,
+        ),
+    )
+    record = submit_town_notification(session, payload, submitted_by=principal.actor_id)
+    return record.model_dump(mode="json")
+
+
+@router.get("/town-notifications")
+def list_town_notifications_route(
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    authorize_reviewer(
+        principal,
+        required_roles=(
+            ReviewerRole.POLICY_AUTHOR,
+            ReviewerRole.POLICY_REVIEWER,
+            ReviewerRole.POLICY_APPROVER,
+            ReviewerRole.POLICY_ADMIN,
+            ReviewerRole.READ_ONLY_AUDITOR,
+        ),
+    )
+    return [item.model_dump(mode="json") for item in list_town_notifications(session)]
+
+
+@router.get("/town-notifications/{notification_id}")
+def get_town_notification_route(
+    notification_id: str,
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    authorize_reviewer(
+        principal,
+        required_roles=(
+            ReviewerRole.POLICY_AUTHOR,
+            ReviewerRole.POLICY_REVIEWER,
+            ReviewerRole.POLICY_APPROVER,
+            ReviewerRole.POLICY_ADMIN,
+            ReviewerRole.READ_ONLY_AUDITOR,
+        ),
+    )
+    record = get_town_notification(session, notification_id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Town notification not found")
+    return record.model_dump(mode="json")
