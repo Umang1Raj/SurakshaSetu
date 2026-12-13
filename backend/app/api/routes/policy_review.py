@@ -18,7 +18,11 @@ from app.core.reviewer_auth import (
 )
 from app.db.geography_repository import GeographicRepository
 from app.db.policy_review_repository import PolicyReviewRepository
+from app.db.repositories import EligibilityRuleRepository, SchemeRepository, SourceRepository
 from app.db.session import get_db_session
+from app.services.attestation_verifier import DatabaseAttestationVerifier
+from app.services.geography_governance import decide_geographic_coverage
+from app.services.policy_readiness import assess_scheme_readiness
 from app.schemas.knowledge_base import (
     EligibilityRuleRecord,
     PolicyScope,
@@ -326,7 +330,106 @@ def api_list_geography_versions(
             "data_version": v.data_version,
             "source_sha256": v.source_sha256,
             "source_verification_status": v.source_verification_status,
+            "coverage_complete": v.coverage_complete,
+            "includes_subsequent_notifications": v.includes_subsequent_notifications,
             "imported_record_count": v.imported_record_count,
+            "rejected_record_count": v.rejected_record_count,
         }
         for v in versions
     ]
+
+
+class GeographicCoverageApprovalRequest(StrictModel):
+    approve: StrictBool
+    coverage_complete: StrictBool = False
+    includes_subsequent_notifications: StrictBool = False
+    evidence_references: list[StrictStr] = Field(default_factory=list)
+    rationale: StrictStr
+
+
+@router.post("/geography-versions/{dataset_version_id}/coverage-approval")
+def api_approve_geography_coverage(
+    dataset_version_id: str,
+    payload: GeographicCoverageApprovalRequest,
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    try:
+        dv = decide_geographic_coverage(
+            session,
+            principal=principal,
+            dataset_version_id=dataset_version_id,
+            approve=payload.approve,
+            coverage_complete=payload.coverage_complete,
+            includes_subsequent_notifications=payload.includes_subsequent_notifications,
+            evidence_references=payload.evidence_references,
+            rationale=payload.rationale,
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {
+        "dataset_version_id": dv.dataset_version_id,
+        "source_verification_status": dv.source_verification_status,
+        "coverage_complete": dv.coverage_complete,
+        "includes_subsequent_notifications": dv.includes_subsequent_notifications,
+    }
+
+
+@router.get("/sources")
+def api_list_sources(
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    authorize_reviewer(
+        principal,
+        required_roles=(
+            ReviewerRole.POLICY_AUTHOR,
+            ReviewerRole.POLICY_REVIEWER,
+            ReviewerRole.POLICY_APPROVER,
+            ReviewerRole.POLICY_ADMIN,
+            ReviewerRole.READ_ONLY_AUDITOR,
+        ),
+    )
+    sources = SourceRepository(session).list(page=1, page_size=100)
+    return [
+        {
+            "source_id": s.source_id,
+            "title": s.title,
+            "publisher": s.publisher,
+            "verification_status": s.verification_status.value,
+            "last_checked_at": s.last_checked_at.isoformat() if s.last_checked_at else None,
+        }
+        for s in sources
+    ]
+
+
+@router.get("/readiness/{scheme_id}")
+def api_get_scheme_readiness(
+    scheme_id: str,
+    principal: ReviewerPrincipal = Depends(require_reviewer_principal),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    authorize_reviewer(
+        principal,
+        required_roles=(
+            ReviewerRole.POLICY_AUTHOR,
+            ReviewerRole.POLICY_REVIEWER,
+            ReviewerRole.POLICY_APPROVER,
+            ReviewerRole.POLICY_ADMIN,
+            ReviewerRole.READ_ONLY_AUDITOR,
+        ),
+    )
+    scheme = SchemeRepository(session).get(scheme_id)
+    if scheme is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scheme not found")
+    rules = EligibilityRuleRepository(session).list(scheme_id=scheme_id, page=1, page_size=100)
+    sources = SourceRepository(session).list(page=1, page_size=100)
+    report = assess_scheme_readiness(
+        scheme,
+        rules,
+        sources,
+        attestation_verifier=DatabaseAttestationVerifier(session),
+    )
+    return report.model_dump(mode="json")

@@ -243,3 +243,49 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
 
   return payload as HealthResponse
 }
+
+export async function evaluateSchemeEligibility(
+  schemeId: string,
+  payload: import('../types/eligibility').EligibilityEvaluationRequest,
+  signal?: AbortSignal,
+): Promise<import('../types/eligibility').EligibilityEvaluationResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/schemes/${encodeURIComponent(schemeId)}/eligibility/evaluate`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Eligibility evaluation failed with status ${response.status}`)
+  }
+  return (await response.json()) as import('../types/eligibility').EligibilityEvaluationResponse
+}
+
+export async function fetchAdminGovernanceSnapshot(
+  bearerToken?: string,
+  signal?: AbortSignal,
+): Promise<{
+  sources: Array<Record<string, unknown>>
+  geographyVersions: Array<Record<string, unknown>>
+  auditEvents: Array<Record<string, unknown>>
+}> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`
+  }
+  const [srcResp, geoResp, audResp] = await Promise.all([
+    fetch(`${apiBaseUrl}/api/v1/admin/policy-review/sources`, { headers, signal }),
+    fetch(`${apiBaseUrl}/api/v1/admin/policy-review/geography-versions`, { headers, signal }),
+    fetch(`${apiBaseUrl}/api/v1/admin/policy-review/audit-events`, { headers, signal }),
+  ])
+  for (const r of [srcResp, geoResp, audResp]) {
+    if (!r.ok) {
+      throw new Error(`Governance endpoint returned HTTP ${r.status}`)
+    }
+  }
+  return {
+    sources: (await srcResp.json()) as Array<Record<string, unknown>>,
+    geographyVersions: (await geoResp.json()) as Array<Record<string, unknown>>,
+    auditEvents: (await audResp.json()) as Array<Record<string, unknown>>,
+  }
+}
