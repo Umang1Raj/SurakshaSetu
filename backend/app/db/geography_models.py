@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -51,6 +52,8 @@ class DatasetVersionORM(Base):
     source_verification_status: Mapped[str] = mapped_column(String(32), nullable=False)
     dataset_schema_version: Mapped[str] = mapped_column(String(32), nullable=False)
     data_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    coverage_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    includes_subsequent_notifications: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     import_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
     records: Mapped[list[GeographicRecordORM]] = relationship(

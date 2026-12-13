@@ -413,6 +413,8 @@ def _version_orm_to_metadata(ver: DatasetVersionORM) -> GeographicSourceMetadata
         source_digest=ver.source_sha256,
         verification_status=GeographicVerificationStatus(ver.source_verification_status),
         last_checked_at=_as_utc(ver.last_checked_at),
+        coverage_complete=bool(ver.coverage_complete),
+        includes_subsequent_notifications=bool(ver.includes_subsequent_notifications),
     )
 
 
@@ -466,6 +468,8 @@ def ingest_pmay_rows_to_db(
         source_verification_status=effective_meta.verification_status.value,
         dataset_schema_version="1.0",
         data_version=effective_meta.data_version,
+        coverage_complete=effective_meta.coverage_complete,
+        includes_subsequent_notifications=effective_meta.includes_subsequent_notifications,
         import_summary=summary.model_dump(mode="json"),
     )
     rec_orms = [
@@ -601,6 +605,8 @@ def ingest_lgd_ulb_rows_to_db(
         source_verification_status=effective_meta.verification_status.value,
         dataset_schema_version="1.0",
         data_version=effective_meta.data_version,
+        coverage_complete=effective_meta.coverage_complete,
+        includes_subsequent_notifications=effective_meta.includes_subsequent_notifications,
         import_summary=summary.model_dump(mode="json"),
     )
     rec_orms = [

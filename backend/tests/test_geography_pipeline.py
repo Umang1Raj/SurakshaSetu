@@ -194,10 +194,84 @@ def test_ambiguous_town_names_and_unknown_locality() -> None:
     )
     assert res_name_only.outcome is LookupOutcome.UNKNOWN
 
-    # Unknown locality with full verified codes on complete dataset returns NOT_MATCHED.
-    res_not_matched = lookup_pmay_geography(
+    # Unknown locality on unverified dataset must fail closed to UNKNOWN, never NOT_MATCHED.
+    res_unverified = lookup_pmay_geography(
         GeographicLookupRequest(state_code="10", district_code="101", census_code="999999", locality_name="NonExistent"),
         store,
+        evaluated_at=EVALUATED_AT,
+        max_source_age=MAX_AGE,
+        dataset_complete=True,
+    )
+    assert res_unverified.outcome is LookupOutcome.UNKNOWN
+    assert "missing_pmay_coverage_category" in res_unverified.unresolved_reasons
+
+    # Invalid census_code format returns UNKNOWN.
+    res_bad_code = lookup_pmay_geography(
+        GeographicLookupRequest(state_code="10", district_code="101", census_code="999", locality_name="NonExistent"),
+        store,
+        evaluated_at=EVALUATED_AT,
+        max_source_age=MAX_AGE,
+    )
+    assert res_bad_code.outcome is LookupOutcome.UNKNOWN
+    assert "invalid_census_code_format" in res_bad_code.unresolved_reasons
+
+    # Verified but missing coverage_complete / includes_subsequent_notifications returns UNKNOWN.
+    partial_store = GeographicDatasetStore()
+    ingest_pmay_rows(
+        [{"State": "StateA", "State Code": "10", "District Code": "101", "District Name": "North", "Town Code": "800010", "Town  Name": "Rampur"}],
+        dataset_kind=PmayDatasetKind.STATUTORY_TOWNS,
+        metadata=_make_metadata("SRC-PARTIAL", status=GeographicVerificationStatus.VERIFIED),
+        store=partial_store,
+    )
+    ingest_pmay_rows(
+        [{"State Name": "StateA", "State Code": "10", "District Name": "North", "District Code": "101", "Sub District Name": "SubA", "Sub District Code": "1001", "Village/Town Name": "PlanVill", "Village/Town Code": "500001", "Name of Development Authorities": "StateA Urban Development Authority"}],
+        dataset_kind=PmayDatasetKind.PLANNING_AREAS,
+        metadata=_make_metadata("SRC-PARTIAL-PLAN", status=GeographicVerificationStatus.VERIFIED),
+        store=partial_store,
+    )
+    res_partial = lookup_pmay_geography(
+        GeographicLookupRequest(state_code="10", district_code="101", census_code="999999", locality_name="NonExistent"),
+        partial_store,
+        evaluated_at=EVALUATED_AT,
+        max_source_age=MAX_AGE,
+        dataset_complete=True,
+    )
+    assert res_partial.outcome is LookupOutcome.UNKNOWN
+    assert "coverage_incomplete_for_negative_match:SRC-PARTIAL" in res_partial.unresolved_reasons
+
+    # Verified + coverage_complete + includes_subsequent_notifications on statutory_towns ONLY
+    # still returns UNKNOWN because planning_or_development_area category is missing.
+    complete_store = GeographicDatasetStore()
+    ingest_pmay_rows(
+        [{"State": "StateA", "State Code": "10", "District Code": "101", "District Name": "North", "Town Code": "800010", "Town  Name": "Rampur"}],
+        dataset_kind=PmayDatasetKind.STATUTORY_TOWNS,
+        metadata=_make_metadata("SRC-COMP", status=GeographicVerificationStatus.VERIFIED).model_copy(
+            update={"coverage_complete": True, "includes_subsequent_notifications": True}
+        ),
+        store=complete_store,
+    )
+    res_missing_cat = lookup_pmay_geography(
+        GeographicLookupRequest(state_code="10", district_code="101", census_code="999999", locality_name="NonExistent"),
+        complete_store,
+        evaluated_at=EVALUATED_AT,
+        max_source_age=MAX_AGE,
+        dataset_complete=True,
+    )
+    assert res_missing_cat.outcome is LookupOutcome.UNKNOWN
+    assert "missing_pmay_coverage_category" in res_missing_cat.unresolved_reasons
+
+    # Adding verified + complete PLANNING_AREAS enables safe NOT_MATCHED.
+    ingest_pmay_rows(
+        [{"State Name": "StateA", "State Code": "10", "District Name": "North", "District Code": "101", "Sub District Name": "SubA", "Sub District Code": "1001", "Village/Town Name": "PlanVill", "Village/Town Code": "500001", "Name of Development Authorities": "StateA Urban Development Authority"}],
+        dataset_kind=PmayDatasetKind.PLANNING_AREAS,
+        metadata=_make_metadata("SRC-COMP-PLAN", status=GeographicVerificationStatus.VERIFIED).model_copy(
+            update={"coverage_complete": True, "includes_subsequent_notifications": True}
+        ),
+        store=complete_store,
+    )
+    res_not_matched = lookup_pmay_geography(
+        GeographicLookupRequest(state_code="10", district_code="101", census_code="999999", locality_name="NonExistent"),
+        complete_store,
         evaluated_at=EVALUATED_AT,
         max_source_age=MAX_AGE,
         dataset_complete=True,
