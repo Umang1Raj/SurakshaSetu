@@ -1,11 +1,11 @@
 """API contracts for document evidence retrieval."""
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 class RetrievalQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: StrictStr = Field(min_length=2, max_length=2000)
-    top_k: int = Field(default=5, ge=1, le=20)
+    top_k: StrictInt = Field(default=5, ge=1, le=20)
     scheme_id: StrictStr | None = Field(default=None, min_length=3, max_length=64)
 
 class RetrievalQueryResponse(BaseModel):
