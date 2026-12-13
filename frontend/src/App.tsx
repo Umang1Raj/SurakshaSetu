@@ -6,6 +6,8 @@ import { Footer } from './components/layout/Footer'
 import { Header } from './components/layout/Header'
 import { SearchPanel } from './components/search/SearchPanel'
 import { SchemeDetails } from './components/schemes/SchemeDetails'
+import { EligibilityPanel } from './components/eligibility/EligibilityPanel'
+import { AdminGovernancePanel } from './components/admin/AdminGovernancePanel'
 import { SchemeResults } from './components/schemes/SchemeResults'
 import { useBackendHealth } from './hooks/useBackendHealth'
 import { ApiError, fetchSchemeDetails, searchSchemes } from './services/api'
@@ -22,6 +24,7 @@ const languages = [
 export default function App() {
   const backendStatus = useBackendHealth()
   const [language, setLanguage] = useState('en')
+  const [showGovernance, setShowGovernance] = useState(false)
   const [query, setQuery] = useState('')
   const [activeFilters, setActiveFilters] = useState<SchemeSearchRequest | null>(null)
   const [results, setResults] = useState<SchemeSearchItem[]>([])
@@ -203,12 +206,20 @@ export default function App() {
           {searchStarted && (
             <div className="discovery-output" id="results">
               {selectedSchemeId ? (
-                <SchemeDetails
-                  details={details}
-                  loading={isLoadingDetails}
-                  error={detailsError}
-                  onBack={returnToResults}
-                />
+                <>
+                  <SchemeDetails
+                    details={details}
+                    loading={isLoadingDetails}
+                    error={detailsError}
+                    onBack={returnToResults}
+                  />
+                  {details && !isLoadingDetails && (
+                    <EligibilityPanel
+                      schemeId={details.scheme_id}
+                      rules={details.eligibility_criteria ?? []}
+                    />
+                  )}
+                </>
               ) : (
                 <SchemeResults
                   items={results}
@@ -248,6 +259,16 @@ export default function App() {
           </div>
         </section>
         <section className="closing-band"><div className="page-container closing-inner"><span>THE NEXT STEP STARTS WITH CLARITY</span><a href="#discover">Find your starting point <ArrowRight size={16} /></a></div></section>
+        <section className="page-container" aria-label="Administrative governance" style={{ paddingBottom: '2rem' }}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setShowGovernance((prev) => !prev)}
+          >
+            {showGovernance ? 'Hide Governance Dashboard' : 'Open Governance Dashboard'}
+          </button>
+          {showGovernance && <AdminGovernancePanel />}
+        </section>
       </main>
       <Footer backendStatus={backendStatus} />
     </div>
