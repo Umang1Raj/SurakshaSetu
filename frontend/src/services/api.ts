@@ -322,6 +322,96 @@ export async function approveGeographicCoverage(
   return (await response.json()) as Record<string, unknown>
 }
 
+export async function fetchIntegrationStatus(
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').IntegrationStatusResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/integrations/status`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Integration status failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').IntegrationStatusResponse
+}
+
+export async function queryAssistant(
+  payload: import('../types/integrations').AssistantQueryRequest,
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').AssistantQueryResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/assistant/query`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Assistant query failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').AssistantQueryResponse
+}
+
+export async function fetchLanguageCapabilities(
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').LanguageCapabilitiesResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/languages/capabilities`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Language capabilities failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').LanguageCapabilitiesResponse
+}
+
+export async function transcribeSpeech(
+  payload: import('../types/integrations').SttTranscribeRequest,
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').SttTranscribeResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/languages/stt/transcribe`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Speech transcription failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').SttTranscribeResponse
+}
+
+export async function translateText(
+  payload: import('../types/integrations').TranslateRequest,
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').TranslateResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/languages/translate`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Translation failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').TranslateResponse
+}
+
+export async function synthesizeSpeech(
+  payload: import('../types/integrations').TtsSynthesizeRequest,
+  signal?: AbortSignal,
+): Promise<import('../types/integrations').TtsSynthesizeResponse> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/languages/tts/synthesize`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Speech synthesis failed with HTTP ${response.status}`)
+  }
+  return (await response.json()) as import('../types/integrations').TtsSynthesizeResponse
+}
+
 export async function submitTownNotification(
   payload: {
     notification_number: string
