@@ -133,6 +133,8 @@ def api(tmp_path: Path):
             verified_at=FIXED_NOW - timedelta(days=1), verified_by="test-verifier",
         ) for key, fact in facts.facts.items()})
     app.state.applicant_fact_provider = trusted_fact_provider
+    from app.services.attestation_verifier import StaticTestAttestationVerifier
+    app.state.attestation_verifier = StaticTestAttestationVerifier(environment="test")
     from app.db.session import create_engine_for_url
 
     engine = create_engine_for_url(database_url)

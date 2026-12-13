@@ -18,7 +18,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
-# Register the operational research registry tables on the shared metadata.
+# Register the operational research registry, geography, and policy-review tables on the shared metadata.
+from . import geography_models as geography_models  # noqa: E402,F401
+from . import policy_review_models as policy_review_models  # noqa: E402,F401
 from . import registry_models as registry_models  # noqa: E402,F401
 
 
