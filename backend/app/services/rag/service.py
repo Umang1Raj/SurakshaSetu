@@ -8,7 +8,7 @@ from .embeddings import SentenceTransformerEmbedder
 from .index import Embedder, FaissDocumentIndex
 
 class RAGService:
-    def __init__(self, index_dir: Path, *, model_name: str = "sentence-transformers/all-MiniLM-L6-v2", embedder: Embedder | None = None) -> None:
+    def __init__(self, index_dir: Path, *, model_name: str = "intfloat/multilingual-e5-small", embedder: Embedder | None = None) -> None:
         self.index_dir = Path(index_dir)
         self.embedder = embedder or SentenceTransformerEmbedder(model_name)
         self.index = FaissDocumentIndex(self.index_dir, self.embedder)

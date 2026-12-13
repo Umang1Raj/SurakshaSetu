@@ -6,7 +6,7 @@ This service retrieves evidence from documents and returns source-backed passage
 
 ## Embedding and vector index
 
-The initial CPU-friendly candidate is `sentence-transformers/all-MiniLM-L6-v2` (384-dimensional sentence embeddings). The implementation normalizes vectors and uses FAISS `IndexFlatIP`; inner-product scores therefore represent cosine similarity. This is an exact-search baseline, not a quality guarantee. Before production use, benchmark it against a reviewer-labelled query set for recall, citation correctness, latency and multilingual performance. Model weights are downloaded lazily on first real ingestion/query and are never committed.
+The initial CPU-friendly multilingual candidate is `intfloat/multilingual-e5-small` (384-dimensional embeddings; supports 100 languages, including major Indian languages). It requires `passage:` prefixes for document chunks and `query:` prefixes for searches; the adapter applies both. The model card notes that low-resource languages may perform worse. The implementation normalizes vectors and uses FAISS `IndexFlatIP`; inner-product scores therefore represent cosine similarity. This is an exact-search baseline, not a quality guarantee. Before production use, benchmark it against a reviewer-labelled query set in English and target Indian languages for recall, citation correctness and latency. Model weights are downloaded lazily on first real ingestion/query and are never committed.
 
 The local index stores `chunks.faiss` and aligned `chunks.json` metadata under `RAG_INDEX_DIR` (default `backend/data/rag-index`, ignored by Git). Rebuild it from original documents and source records if corrupted; do not commit citizen data or downloaded source PDFs.
 

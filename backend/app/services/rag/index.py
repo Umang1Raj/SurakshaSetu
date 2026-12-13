@@ -8,12 +8,15 @@ import faiss
 import numpy as np
 
 class Embedder(Protocol):
-    def encode(self, texts: list[str]) -> np.ndarray: ...
+    model_name: str
+    def encode_documents(self, texts: list[str]) -> np.ndarray: ...
+    def encode_query(self, query: str) -> np.ndarray: ...
 
 class FaissDocumentIndex:
     def __init__(self, index_dir: Path, embedder: Embedder) -> None:
         self.index_dir, self.embedder = Path(index_dir), embedder
         self.index_path, self.metadata_path = self.index_dir / "chunks.faiss", self.index_dir / "chunks.json"
+        self.model_name = getattr(embedder, "model_name", "custom-embedder")
         self.index: faiss.Index | None = None
         self.chunks: list[dict[str, Any]] = []
         self._load()
@@ -31,10 +34,13 @@ class FaissDocumentIndex:
         self.chunks = json.loads(self.metadata_path.read_text(encoding="utf-8"))
         if self.index.ntotal != len(self.chunks):
             raise RuntimeError("RAG index and metadata counts do not match.")
+        if any(chunk.get("embedding_model") != self.model_name for chunk in self.chunks):
+            raise RuntimeError("Stored index uses a different embedding model; rebuild it before querying.")
 
     def add_chunks(self, chunks: list[dict[str, Any]]) -> dict[str, int]:
         if not chunks:
             return {"added_documents": 0, "skipped_documents": 0, "added_chunks": 0}
+        chunks = [dict(chunk, embedding_model=self.model_name) for chunk in chunks]
         incoming_hashes = {c["document_sha256"] for c in chunks}
         existing_hashes = {c["document_sha256"] for c in self.chunks}
         new_hashes = incoming_hashes - existing_hashes
@@ -65,7 +71,7 @@ class FaissDocumentIndex:
 
         accepted = [c for c in chunks if c["document_sha256"] in new_hashes]
         if accepted:
-            vectors = np.asarray(self.embedder.encode([c["text"] for c in accepted]), dtype="float32")
+            vectors = np.asarray(self.embedder.encode_documents([c["text"] for c in accepted]), dtype="float32")
             if vectors.ndim != 2 or vectors.shape[0] != len(accepted):
                 raise ValueError("Embedder returned an invalid matrix shape.")
             faiss.normalize_L2(vectors)
@@ -104,7 +110,7 @@ class FaissDocumentIndex:
                 }
         if self.index is None or self.index.ntotal == 0:
             return [], list(warnings_by_source.values())
-        vector = np.asarray(self.embedder.encode([query]), dtype="float32")
+        vector = np.asarray(self.embedder.encode_query(query), dtype="float32")
         if vector.ndim != 2 or vector.shape != (1, self.index.d):
             raise ValueError("Query embedding dimension does not match the stored FAISS index.")
         faiss.normalize_L2(vector)

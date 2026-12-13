@@ -11,13 +11,19 @@ from app.services.rag.documents import chunk_page_text, is_official_government_u
 
 class FakeEmbedder:
     model_name = "synthetic-test-embedder"
-    def encode(self, texts: list[str]) -> np.ndarray:
+    def _encode(self, texts: list[str]) -> np.ndarray:
         vectors = np.zeros((len(texts), 16), dtype="float32")
         for row, text in enumerate(texts):
             for word in text.lower().split():
                 slot = int(hashlib.sha256(word.encode()).hexdigest()[:8], 16) % 16
                 vectors[row, slot] += 1.0
         return vectors
+
+    def encode_documents(self, texts: list[str]) -> np.ndarray:
+        return self._encode(texts)
+
+    def encode_query(self, query: str) -> np.ndarray:
+        return self._encode([query])
 
 def source_record(status: str = "unverified", *, source_id: str = "SRC-TST-0001", supersedes: list[str] | None = None) -> SourceRecord:
     payload = {"source_id": source_id, "title": "Synthetic Rural Housing Guidance",
