@@ -8,6 +8,7 @@ import { SearchPanel } from './components/search/SearchPanel'
 import { SchemeDetails } from './components/schemes/SchemeDetails'
 import { EligibilityPanel } from './components/eligibility/EligibilityPanel'
 import { AdminGovernancePanel } from './components/admin/AdminGovernancePanel'
+import { AssistantPanel } from './components/assistant/AssistantPanel'
 import { SchemeResults } from './components/schemes/SchemeResults'
 import { useBackendHealth } from './hooks/useBackendHealth'
 import { ApiError, fetchSchemeDetails, searchSchemes } from './services/api'
@@ -25,6 +26,7 @@ export default function App() {
   const backendStatus = useBackendHealth()
   const [language, setLanguage] = useState('en')
   const [showGovernance, setShowGovernance] = useState(false)
+  const [showAssistant, setShowAssistant] = useState(false)
   const [query, setQuery] = useState('')
   const [activeFilters, setActiveFilters] = useState<SchemeSearchRequest | null>(null)
   const [results, setResults] = useState<SchemeSearchItem[]>([])
@@ -259,14 +261,24 @@ export default function App() {
           </div>
         </section>
         <section className="closing-band"><div className="page-container closing-inner"><span>THE NEXT STEP STARTS WITH CLARITY</span><a href="#discover">Find your starting point <ArrowRight size={16} /></a></div></section>
-        <section className="page-container" aria-label="Administrative governance" style={{ paddingBottom: '2rem' }}>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => setShowGovernance((prev) => !prev)}
-          >
-            {showGovernance ? 'Hide Governance Dashboard' : 'Open Governance Dashboard'}
-          </button>
+        <section className="page-container" aria-label="Assistant and governance tools" style={{ paddingBottom: '2rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setShowAssistant((prev) => !prev)}
+            >
+              {showAssistant ? 'Hide Scheme Assistant' : 'Open Scheme Assistant'}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setShowGovernance((prev) => !prev)}
+            >
+              {showGovernance ? 'Hide Governance Dashboard' : 'Open Governance Dashboard'}
+            </button>
+          </div>
+          {showAssistant && <AssistantPanel initialSchemeId={details?.scheme_id ?? ''} />}
           {showGovernance && <AdminGovernancePanel />}
         </section>
       </main>
