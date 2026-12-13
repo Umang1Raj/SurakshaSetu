@@ -1,0 +1,445 @@
+{
+  "metadata": {
+    "dataset": "Local Government Directory (LGD) State/UT codes",
+    "code_system": "LGD",
+    "lgd_updated_at": "2026-12-11T08:00:00+05:30",
+    "data_gov_dataset_updated_at": "2026-12-02",
+    "retrieved_at": "2026-12-11T09:17:27+05:30",
+    "sources": [
+      "https://lgdirectory.gov.in/",
+      "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "https://data.gov.in/resource/local-government-directory-lgd-states",
+      "https://www.india.gov.in/directory/contact-directory/state-uts",
+      "https://www.mha.gov.in/index.php/union-territories-division"
+    ],
+    "roster_counts": {
+      "central": 1,
+      "state": 28,
+      "union_territory": 8
+    },
+    "retrieval_date": "2026-12-11",
+    "field_names": [
+      "State LGD Code",
+      "State Name (In English)",
+      "State Name (In Local language)",
+      "State or UT",
+      "Census 2001 Code",
+      "Census2011 Code"
+    ]
+  },
+  "jurisdictions": [
+    {
+      "jurisdiction_id": "central-government",
+      "level": "central",
+      "canonical_name": "Central Government",
+      "external_code_system": null,
+      "external_code": null,
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-andhra-pradesh",
+      "level": "state",
+      "canonical_name": "Andhra Pradesh",
+      "external_code_system": "LGD",
+      "external_code": "28",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-arunachal-pradesh",
+      "level": "state",
+      "canonical_name": "Arunachal Pradesh",
+      "external_code_system": "LGD",
+      "external_code": "12",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-assam",
+      "level": "state",
+      "canonical_name": "Assam",
+      "external_code_system": "LGD",
+      "external_code": "18",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-bihar",
+      "level": "state",
+      "canonical_name": "Bihar",
+      "external_code_system": "LGD",
+      "external_code": "10",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-chhattisgarh",
+      "level": "state",
+      "canonical_name": "Chhattisgarh",
+      "external_code_system": "LGD",
+      "external_code": "22",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-goa",
+      "level": "state",
+      "canonical_name": "Goa",
+      "external_code_system": "LGD",
+      "external_code": "30",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-gujarat",
+      "level": "state",
+      "canonical_name": "Gujarat",
+      "external_code_system": "LGD",
+      "external_code": "24",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-haryana",
+      "level": "state",
+      "canonical_name": "Haryana",
+      "external_code_system": "LGD",
+      "external_code": "6",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-himachal-pradesh",
+      "level": "state",
+      "canonical_name": "Himachal Pradesh",
+      "external_code_system": "LGD",
+      "external_code": "2",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-jharkhand",
+      "level": "state",
+      "canonical_name": "Jharkhand",
+      "external_code_system": "LGD",
+      "external_code": "20",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-karnataka",
+      "level": "state",
+      "canonical_name": "Karnataka",
+      "external_code_system": "LGD",
+      "external_code": "29",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-kerala",
+      "level": "state",
+      "canonical_name": "Kerala",
+      "external_code_system": "LGD",
+      "external_code": "32",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-madhya-pradesh",
+      "level": "state",
+      "canonical_name": "Madhya Pradesh",
+      "external_code_system": "LGD",
+      "external_code": "23",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-maharashtra",
+      "level": "state",
+      "canonical_name": "Maharashtra",
+      "external_code_system": "LGD",
+      "external_code": "27",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-manipur",
+      "level": "state",
+      "canonical_name": "Manipur",
+      "external_code_system": "LGD",
+      "external_code": "14",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-meghalaya",
+      "level": "state",
+      "canonical_name": "Meghalaya",
+      "external_code_system": "LGD",
+      "external_code": "17",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-mizoram",
+      "level": "state",
+      "canonical_name": "Mizoram",
+      "external_code_system": "LGD",
+      "external_code": "15",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-nagaland",
+      "level": "state",
+      "canonical_name": "Nagaland",
+      "external_code_system": "LGD",
+      "external_code": "13",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-odisha",
+      "level": "state",
+      "canonical_name": "Odisha",
+      "external_code_system": "LGD",
+      "external_code": "21",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-punjab",
+      "level": "state",
+      "canonical_name": "Punjab",
+      "external_code_system": "LGD",
+      "external_code": "3",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-rajasthan",
+      "level": "state",
+      "canonical_name": "Rajasthan",
+      "external_code_system": "LGD",
+      "external_code": "8",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-sikkim",
+      "level": "state",
+      "canonical_name": "Sikkim",
+      "external_code_system": "LGD",
+      "external_code": "11",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-tamil-nadu",
+      "level": "state",
+      "canonical_name": "Tamil Nadu",
+      "external_code_system": "LGD",
+      "external_code": "33",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-telangana",
+      "level": "state",
+      "canonical_name": "Telangana",
+      "external_code_system": "LGD",
+      "external_code": "36",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-tripura",
+      "level": "state",
+      "canonical_name": "Tripura",
+      "external_code_system": "LGD",
+      "external_code": "16",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-uttar-pradesh",
+      "level": "state",
+      "canonical_name": "Uttar Pradesh",
+      "external_code_system": "LGD",
+      "external_code": "9",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-uttarakhand",
+      "level": "state",
+      "canonical_name": "Uttarakhand",
+      "external_code_system": "LGD",
+      "external_code": "5",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "state-west-bengal",
+      "level": "state",
+      "canonical_name": "West Bengal",
+      "external_code_system": "LGD",
+      "external_code": "19",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-andaman-and-nicobar-islands",
+      "level": "union_territory",
+      "canonical_name": "Andaman and Nicobar Islands",
+      "external_code_system": "LGD",
+      "external_code": "35",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-chandigarh",
+      "level": "union_territory",
+      "canonical_name": "Chandigarh",
+      "external_code_system": "LGD",
+      "external_code": "4",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-dadra-and-nagar-haveli-and-daman-and-diu",
+      "level": "union_territory",
+      "canonical_name": "Dadra and Nagar Haveli and Daman and Diu",
+      "external_code_system": "LGD",
+      "external_code": "38",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-delhi",
+      "level": "union_territory",
+      "canonical_name": "Delhi",
+      "external_code_system": "LGD",
+      "external_code": "7",
+      "is_active": true,
+      "aliases": [
+        {
+          "name": "NCT of Delhi",
+          "source_url": "https://www.mha.gov.in/index.php/union-territories-division",
+          "reviewed_at": "2026-12-11T09:17:27+05:30"
+        }
+      ],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-jammu-and-kashmir",
+      "level": "union_territory",
+      "canonical_name": "Jammu and Kashmir",
+      "external_code_system": "LGD",
+      "external_code": "1",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-ladakh",
+      "level": "union_territory",
+      "canonical_name": "Ladakh",
+      "external_code_system": "LGD",
+      "external_code": "37",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-lakshadweep",
+      "level": "union_territory",
+      "canonical_name": "Lakshadweep",
+      "external_code_system": "LGD",
+      "external_code": "31",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    },
+    {
+      "jurisdiction_id": "ut-puducherry",
+      "level": "union_territory",
+      "canonical_name": "Puducherry",
+      "external_code_system": "LGD",
+      "external_code": "34",
+      "is_active": true,
+      "aliases": [],
+      "reference_source_url": "https://lgdirectory.gov.in/globalviewstateforcitizen.do",
+      "reference_retrieved_at": "2026-12-11T09:17:27+05:30"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+"""Deterministic synthetic PMAY-like fixtures for CI-independent tests."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from app.schemas.knowledge_base import (
+    EligibilityRuleRecord,
+    SchemeRecord,
+    SourceRecord,
+)
+
+
+def make_synthetic_pmay_bundle() -> tuple[SchemeRecord, list[EligibilityRuleRecord], list[SourceRecord]]:
+    """Construct an incomplete, unattested PMAY-like SchemeRecord, rules, and sources."""
+    retrieved = datetime(2026, 12, 11, 14, 0, tzinfo=timezone.utc)
+    sources = [
+        SourceRecord.model_validate({
+            "source_id": "SRC-IN-PMAYU20-GUIDE-2024",
+            "title": "Synthetic PMAY-U 2.0 Scheme Guidelines",
+            "url": "https://example.invalid/pmay-guide",
+            "publisher": "Synthetic Test Publisher",
+            "source_type": "scheme_guideline",
+            "jurisdiction": {"level": "central", "name": "India", "state_or_ut_code": None},
+            "published_at": None,
+            "effective_from": None,
+            "effective_until": None,
+            "retrieved_at": retrieved.isoformat(),
+            "last_checked_at": None,
+            "language": "en",
+            "evidence_location": "Synthetic test fixture",
+            "verification_status": "unverified",
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "review_notes": None,
+            "supersedes_source_ids": [],
+        }),
+        SourceRecord.model_validate({
+            "source_id": "SRC-IN-PMAYU20-FAQ-2026",
+            "title": "Synthetic PMAY-U 2.0 FAQ",
+            "url": "https://example.invalid/pmay-faq",
+            "publisher": "Synthetic Test Publisher",
+            "source_type": "official_faq",
+            "jurisdiction": {"level": "central", "name": "India", "state_or_ut_code": None},
+            "published_at": None,
+            "effective_from": None,
+            "effective_until": None,
+            "retrieved_at": retrieved.isoformat(),
+            "last_checked_at": retrieved.isoformat(),
+            "language": "en",
+            "evidence_location": "Synthetic test fixture",
+            "verification_status": "unverified",
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "review_notes": None,
+            "supersedes_source_ids": [],
+        }),
+    ]
+    rules = [
+        EligibilityRuleRecord.model_validate({
+            "rule_id": "RULE-IN-PMAYU2-COMMON-001",
+            "scheme_id": "SCH-IN-PMAYU2-0001",
+            "group_id": "PMAYU2_COMMON_EXCLUSIONS",
+            "group_operator": "all_of",
+            "criterion_id": "not_curtailed_pmayu_sanction",
+            "description": "Synthetic curtailment exclusion rule",
+            "field": "applicant.pmay_u_sanction_curtailed_after_2023_12_31_on_state_ut_recommendation",
+            "field_type": "boolean",
+            "operator": "equals",
+            "expected_value": False,
+            "unit": None,
+            "evaluation_support": "supported",
+            "unsupported_reason": None,
+            "effective_from": None,
+            "effective_until": None,
+            "source_ids": ["SRC-IN-PMAYU20-GUIDE-2024", "SRC-IN-PMAYU20-FAQ-2026"],
+            "verification_status": "unverified",
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "rule_version": 1,
+        }),
+        EligibilityRuleRecord.model_validate({
+            "rule_id": "RULE-IN-PMAYU2-COMMON-002",
+            "scheme_id": "SCH-IN-PMAYU2-0001",
+            "group_id": "PMAYU2_COMMON",
+            "group_operator": "all_of",
+            "criterion_id": "resides_in_urban_area",
+            "description": "Synthetic urban residence rule",
+            "field": "applicant.lives_in_pmayu2_covered_urban_area",
+            "field_type": "boolean",
+            "operator": "equals",
+            "expected_value": True,
+            "unit": None,
+            "evaluation_support": "supported",
+            "unsupported_reason": None,
+            "effective_from": None,
+            "effective_until": None,
+            "source_ids": ["SRC-IN-PMAYU20-GUIDE-2024", "SRC-IN-PMAYU20-FAQ-2026"],
+            "verification_status": "unverified",
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "rule_version": 1,
+        }),
+    ]
+    scheme = SchemeRecord.model_validate({
+        "scheme_id": "SCH-IN-PMAYU2-0001",
+        "name": "Pradhan Mantri Awas Yojana - Urban 2.0 (Synthetic Test)",
+        "official_name": None,
+        "translations": {},
+        "jurisdiction": {"level": "central", "name": "India", "state_or_ut_code": None},
+        "categories": ["housing"],
+        "summary": "Synthetic incomplete PMAY-U 2.0 fixture for CI-independent tests.",
+        "benefits": [],
+        "eligibility_rule_ids": ["RULE-IN-PMAYU2-COMMON-001", "RULE-IN-PMAYU2-COMMON-002"],
+        "required_documents": [],
+        "application_steps": [],
+        "official_portal_url": "https://example.invalid/pmay",
+        "validity": {"effective_from": None, "effective_until": None, "last_application_date": None},
+        "source_ids": ["SRC-IN-PMAYU20-GUIDE-2024", "SRC-IN-PMAYU20-FAQ-2026"],
+        "verification_status": "unverified",
+        "last_verified_at": None,
+        "reviewed_by": None,
+        "record_version": 1,
+    })
+    return scheme, rules, sources

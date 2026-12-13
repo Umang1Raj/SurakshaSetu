@@ -1,0 +1,4 @@
+# Include the backend runtime and test dependencies.
+-r requirements.txt
+
+alembic==1.20.1

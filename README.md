@@ -12,13 +12,15 @@ Scheme information is spread across central and state portals, uses administrati
 - Support a growing set of Indian languages, evaluating voice input/output separately.
 - Cite official sources and mark incomplete or unverified information clearly.
 
-This repository is a foundation for design and research. It does not yet contain a working application, verified scheme catalog, or production eligibility engine.
+This repository contains a working React + TypeScript frontend and FastAPI backend foundation, scheme discovery APIs, deterministic eligibility evaluation and verification gates, SQLite persistence, and internal nationwide research registry foundations. It does not yet contain a verified production scheme catalog. Nationwide research operations, administrative interfaces, and broader service integrations remain under development.
 
 ## Proposed technology direction
-Choices are proposals to validate, not locked requirements:
-- Web: React, TypeScript, Vite, Tailwind CSS.
+Implemented application foundation:
+- Web: React, TypeScript, Vite.
 - API: Python, FastAPI, HTTP/JSON.
-- Initial persistence: SQLite behind interfaces that permit a later database choice.
+- Local persistence: SQLite with SQLAlchemy and Alembic.
+
+Planned, replaceable integrations:
 - AI: provider-independent orchestration; Gemini API and optional local Qwen/Ollama experiments.
 - Retrieval: source-backed retrieval; embeddings/vector search only where evaluation supports them.
 - Language: evaluate IndicTrans2 for translation and IndicConformer/suitable Indic ASR and TTS candidates.
@@ -40,21 +42,20 @@ The frontend calls a backend API. The backend coordinates deterministic eligibil
 The team uses a Mac, GPU laptops, and a separate research workstation. No exact hardware is assumed.
 
 ## Repository map
-- `frontend/`: future React client
-- `backend/`: future FastAPI app and orchestration
+- `frontend/`: React + TypeScript + Vite discovery client
+- `backend/`: FastAPI app, discovery/eligibility APIs, persistence, and internal registry services
 - `ai-engine/reasoning/`: provider abstraction and reasoning experiments
 - `language-services/`: translation, ASR, TTS boundaries
-- `knowledge-base/`: schemes, sources, eligibility rules
+- `knowledge-base/`: canonical schemes, sources and eligibility rules; `reference/` contains reviewed jurisdiction reference data only
 - `docs/`: project, API, data, language, AI, and testing design
 - `tests/`: cross-component test plans and future tests
 - `scripts/`: safe development utilities
 
 ## Getting started
-This stage contains documentation and structure only; there are no app dependencies or server to run.
 1. Clone the private repository and check out `integration` for combined development.
 2. Read [CONTRIBUTING.md](CONTRIBUTING.md), [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), and the architecture docs.
-3. Start with one vertical slice: a researched scheme, source provenance, deterministic eligibility rules, retrieval contract, and tests.
+3. Follow the backend and frontend startup instructions in their respective READMEs.
 4. Never add secrets, citizen personal data, model weights, or large datasets to Git.
 
 ## Status
-**Planning / repository initialization.** Technology choices and language coverage remain under evaluation. Scheme information must come from official government sources and be marked unverified until reviewed. No eligibility should be presented as authoritative until its source, scope, and effective date are recorded.
+**Application foundation in active development.** The repository includes a working frontend, FastAPI backend, discovery endpoints, deterministic eligibility infrastructure, and internal jurisdiction/registry foundations. There is no verified production scheme catalog yet. Nationwide scheme research operations and administrative interfaces are still under development. Scheme information must come from official government sources and remain appropriately unverified until reviewed; eligibility results are not authoritative government determinations.

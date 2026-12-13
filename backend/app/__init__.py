@@ -1,0 +1,1 @@
+"""SurakshaSetu backend application package."""

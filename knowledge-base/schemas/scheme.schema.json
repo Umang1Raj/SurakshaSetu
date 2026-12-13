@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://surakshasetu.example/schemas/scheme.schema.json",
+  "title": "SurakshaSetu Government Scheme Record",
+  "description": "A source-backed catalog record. Structural validity does not imply factual verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scheme_id", "name", "jurisdiction", "categories", "summary", "benefits", "eligibility_rule_ids", "required_documents", "application_steps", "source_ids", "verification_status", "record_version"],
+  "properties": {
+    "scheme_id": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "name": {"type": "string", "minLength": 1},
+    "official_name": {"type": ["string", "null"]},
+    "translations": {
+      "type": "object",
+      "description": "Human-reviewed display names keyed by language tag; preserve official wording separately.",
+      "propertyNames": {"pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "jurisdiction": {
+      "type": "object", "additionalProperties": false, "required": ["level", "name"],
+      "properties": {
+        "level": {"enum": ["central", "state", "union_territory"]},
+        "name": {"type": "string", "minLength": 1},
+        "state_or_ut_code": {"type": ["string", "null"]}
+      }
+    },
+    "categories": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"type": "string", "enum": ["agriculture", "education", "employment", "health", "housing", "social_security", "women_and_child", "financial_inclusion", "entrepreneurship", "skill_development", "disability", "rural_development", "other"]}
+    },
+    "summary": {"type": "string", "minLength": 1},
+    "benefits": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["description", "source_ids"],
+        "properties": {
+          "description": {"type": "string", "minLength": 1},
+          "amount": {"type": ["number", "null"], "minimum": 0},
+          "currency": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
+          "frequency": {"type": ["string", "null"]},
+          "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}}
+        }
+      }
+    },
+    "eligibility_rule_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"}},
+    "policy_inventory": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "scheme_wide": {"$ref": "#/$defs/policyScope"},
+        "verticals": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "blc": {"$ref": "#/$defs/policyScope"}, "ahp": {"$ref": "#/$defs/policyScope"},
+            "arh": {"$ref": "#/$defs/policyScope"}, "iss": {"$ref": "#/$defs/policyScope"}
+          }
+        }
+      }
+    },
+    "required_documents": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "requirement_type", "source_ids"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "requirement_type": {"enum": ["required", "conditional", "optional"]},
+          "notes": {"type": ["string", "null"]},
+          "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}}
+        }
+      }
+    },
+    "application_steps": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["step_number", "instruction", "source_ids"],
+        "properties": {
+          "step_number": {"type": "integer", "minimum": 1},
+          "instruction": {"type": "string", "minLength": 1},
+          "url": {"type": ["string", "null"], "format": "uri"},
+          "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}}
+        }
+      }
+    },
+    "official_portal_url": {"type": ["string", "null"], "format": "uri"},
+    "validity": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "effective_from": {"type": ["string", "null"], "format": "date"},
+        "effective_until": {"type": ["string", "null"], "format": "date"},
+        "last_application_date": {"type": ["string", "null"], "format": "date"}
+      }
+    },
+    "source_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}},
+    "verification_status": {"enum": ["unverified", "in_review", "reviewed", "needs_update", "conflicting"]},
+    "last_verified_at": {"type": ["string", "null"], "format": "date-time"},
+    "reviewed_by": {"type": ["string", "null"]},
+    "record_version": {"type": "integer", "minimum": 1},
+    "notes": {"type": ["string", "null"]}
+  },
+  "$defs": {
+    "sourceId": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$"},
+    "policyScope": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["incomplete", "complete"]}, "version": {"type": "integer", "minimum": 1},
+        "criteria": {"type": "array", "items": {"$ref": "#/$defs/policyCriterion"}},
+        "attestation_history": {"type": "array", "items": {"$ref": "#/$defs/inventoryAttestation"}}
+      }
+    },
+    "policyCriterion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["criterion_id", "classification", "disposition"],
+      "properties": {
+        "criterion_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+        "classification": {"enum": ["mandatory_eligibility", "preference", "project_condition", "administrative_process"]},
+        "disposition": {"enum": ["unresolved", "implemented", "not_applicable"]},
+        "source_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}},
+        "rule_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/sourceId"}},
+        "not_applicable_reason": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+        "reviewed_by": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"classification": {"const": "mandatory_eligibility"}, "disposition": {"const": "implemented"}}, "required": ["classification", "disposition"]},
+          "then": {"properties": {"rule_ids": {"type": "array", "minItems": 1}}, "required": ["rule_ids"]}
+        },
+        {
+          "if": {"properties": {"classification": {"enum": ["preference", "project_condition", "administrative_process"]}}, "required": ["classification"]},
+          "then": {
+            "properties": {"rule_ids": {"maxItems": 0}},
+            "not": {"properties": {"disposition": {"const": "implemented"}}, "required": ["disposition"]}
+          }
+        },
+        {
+          "if": {"properties": {"disposition": {"enum": ["unresolved", "not_applicable"]}}, "required": ["disposition"]},
+          "then": {"properties": {"rule_ids": {"maxItems": 0}}}
+        },
+        {
+          "if": {"properties": {"disposition": {"const": "not_applicable"}}, "required": ["disposition"]},
+          "then": {
+            "properties": {
+              "not_applicable_reason": {"type": "string", "minLength": 1},
+              "reviewed_at": {"type": "string", "format": "date-time"},
+              "reviewed_by": {"type": "string", "minLength": 1}
+            },
+            "required": ["not_applicable_reason", "reviewed_at", "reviewed_by"]
+          }
+        }
+      ]
+    },
+    "inventoryAttestation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "scope", "criteria_snapshot", "criteria_digest", "attested_at", "attested_by"],
+      "properties": {
+        "version": {"type": "integer", "minimum": 1}, "scope": {"enum": ["scheme_wide", "blc", "ahp", "arh", "iss"]},
+        "criteria_snapshot": {"type": "array", "items": {"$ref": "#/$defs/policyCriterion"}},
+        "criteria_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "attested_at": {"type": "string", "format": "date-time"}, "attested_by": {"type": "string", "minLength": 1}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"verification_status": {"const": "reviewed"}}, "required": ["verification_status"]},
+      "then": {
+        "properties": {
+          "last_verified_at": {"type": "string", "format": "date-time"},
+          "reviewed_by": {"type": "string", "minLength": 1}
+        },
+        "required": ["last_verified_at", "reviewed_by"]
+      }
+    }
+  ]
+}
