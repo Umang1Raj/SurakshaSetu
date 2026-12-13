@@ -111,6 +111,13 @@ class Settings(BaseSettings):
             raise ValueError("scheme_search_cursor_secret must contain at least 32 bytes")
         return value
 
+    ai_reasoning_service_url: str | None = None
+    rag_service_url: str | None = None
+    language_service_url: str | None = None
+    ai_reasoning_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+    rag_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
+    language_service_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

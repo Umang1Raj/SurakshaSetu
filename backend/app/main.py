@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.eligibility import router as eligibility_router
 from app.api.routes.health import router as health_router
+from app.api.routes.integrations import router as integrations_router
 from app.api.routes.policy_review import router as policy_review_router
 from app.api.routes.schemes import router as schemes_router
 from app.core.config import Settings, get_settings
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(eligibility_router, prefix=runtime_settings.api_v1_prefix)
     application.include_router(policy_review_router, prefix=runtime_settings.api_v1_prefix)
     application.include_router(schemes_router, prefix=runtime_settings.api_v1_prefix)
+    application.include_router(integrations_router, prefix=runtime_settings.api_v1_prefix)
     return application
 
 
