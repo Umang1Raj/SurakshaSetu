@@ -25,6 +25,8 @@ class Settings(BaseSettings):
             "http://127.0.0.1:5173",
         ]
     )
+    rag_index_dir: Path = Field(default_factory=lambda: Path(__file__).resolve().parents[2] / "data" / "rag-index")
+    rag_embedding_model: str = "intfloat/multilingual-e5-small"
     eligibility_api_enabled: bool = False
     eligibility_max_source_age_days: int | None = Field(default=None, ge=1)
     eligibility_missing_effective_date_policy: Literal["unknown", "unbounded"] | None = None

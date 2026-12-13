@@ -8,3 +8,6 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+
+# Local FAISS retrieval data (rebuildable from source documents)
+data/rag-index/
