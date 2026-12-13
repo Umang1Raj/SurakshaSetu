@@ -152,7 +152,7 @@ def test_db_versioning_idempotency_historical_lookup_and_rollback(tmp_path: path
         repo = GeographicRepository(session)
         assert len(repo.list_versions("SRC-STAT-DB")) == 2
 
-        # Historical v1 lookup does not see v2-only record.
+        # Historical v1 lookup on unverified dataset does not see v2-only record and fails closed to UNKNOWN.
         res_v1 = lookup_pmay_geography_from_db(
             GeographicLookupRequest(census_code="803162", state_code="29", district_code="572"),
             session,
@@ -160,7 +160,8 @@ def test_db_versioning_idempotency_historical_lookup_and_rollback(tmp_path: path
             max_source_age=MAX_AGE,
             target_versions={"SRC-STAT-DB": 1},
         )
-        assert res_v1.outcome is LookupOutcome.NOT_MATCHED
+        assert res_v1.outcome is LookupOutcome.UNKNOWN
+        assert res_v1.unresolved_reasons
         assert res_v1.source_versions["SRC-STAT-DB"] == 1
         assert res_v1.source_verification_statuses["SRC-STAT-DB"] is GeographicVerificationStatus.UNVERIFIED
         assert res_v1.authoritative_eligibility_decision is False
@@ -262,3 +263,50 @@ def test_malformed_xlsx_and_unique_constraints(tmp_path: pathlib.Path) -> None:
         with pytest.raises(IntegrityError):
             session.commit()
         session.rollback()
+
+
+def test_coverage_flags_persist_across_db_reopen(tmp_path: pathlib.Path) -> None:
+    db_path = tmp_path / "geo_flags.db"
+    db_url = f"sqlite:///{db_path}"
+    command.upgrade(_alembic_config(db_url), "head")
+    engine = create_engine(db_url)
+
+    meta_stat = _make_metadata("SRC-FLAG-STAT").model_copy(
+        update={
+            "verification_status": GeographicVerificationStatus.VERIFIED,
+            "coverage_complete": True,
+            "includes_subsequent_notifications": True,
+        }
+    )
+    meta_plan = _make_metadata("SRC-FLAG-PLAN").model_copy(
+        update={
+            "verification_status": GeographicVerificationStatus.VERIFIED,
+            "coverage_complete": True,
+            "includes_subsequent_notifications": True,
+        }
+    )
+
+    with Session(engine) as session:
+        ingest_pmay_rows_to_db(
+            session,
+            [{"State": "StateA", "State Code": "10", "District Code": "101", "District Name": "North", "Town Code": "800010", "Town  Name": "Rampur"}],
+            dataset_kind=PmayDatasetKind.STATUTORY_TOWNS,
+            metadata=meta_stat,
+        )
+        ingest_pmay_rows_to_db(
+            session,
+            [{"State Name": "StateA", "State Code": "10", "District Name": "North", "District Code": "101", "Sub District Name": "SubA", "Sub District Code": "1001", "Village/Town Name": "PlanVill", "Village/Town Code": "500001", "Name of Development Authorities": "StateA Urban Development Authority"}],
+            dataset_kind=PmayDatasetKind.PLANNING_AREAS,
+            metadata=meta_plan,
+        )
+        session.commit()
+
+    # Reopen in a fresh session and verify NOT_MATCHED succeeds (flags survived round-trip).
+    with Session(engine) as session:
+        res = lookup_pmay_geography_from_db(
+            GeographicLookupRequest(state_code="10", district_code="101", census_code="999999", locality_name="NonExistent"),
+            session,
+            evaluated_at=EVALUATED_AT,
+            max_source_age=MAX_AGE,
+        )
+        assert res.outcome is LookupOutcome.NOT_MATCHED

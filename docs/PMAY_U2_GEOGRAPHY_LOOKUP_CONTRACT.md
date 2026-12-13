@@ -2,8 +2,9 @@
 
 ## Outcomes
 - **`MATCHED`**: Single unambiguous match in an active, non-stale, complete PMAY coverage dataset.
-- **`NOT_MATCHED`**: Only returned when `dataset_complete=True`, all datasets are fresh/valid, and the caller supplies explicit administrative codes (`census_code` or `state_code` + `district_code` + `locality_name`) with zero matches.
-- **`UNKNOWN`**: Returned on missing/incomplete datasets, stale `last_checked_at`, PIN-code-only inputs, missing administrative codes, ambiguous name matches, or `unresolved`/`conflicting` source records.
+- **`NOT_MATCHED`**: Only returned when `dataset_complete=True`, both `statutory_town` and `planning_or_development_area` categories are present, all active datasets are `VERIFIED`, `coverage_complete=True`, `includes_subsequent_notifications=True`, effective dates cover `evaluated_at`, and the caller supplies valid 6-digit `census_code` (or `state_code` + `district_code` + `locality_name`) with zero matches.
+- **Authorization**: Only an authenticated `POLICY_APPROVER` / `POLICY_ADMIN` (never CLI flags, file imports, or applicant input) may approve `VERIFIED` / `coverage_complete` / `includes_subsequent_notifications` status.
+- **`UNKNOWN`**: Returned on missing/incomplete/unverified datasets, missing subsequent notifications, stale `last_checked_at`, invalid `census_code` format, PIN-code-only inputs, missing administrative codes, ambiguous name matches, or `unresolved`/`conflicting` source records.
 
 ## Eligibility-Gate Integration Boundary
 - `GeographicLookupResult.authoritative_eligibility_decision` is always `False`.

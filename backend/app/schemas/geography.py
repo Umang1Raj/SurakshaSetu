@@ -56,6 +56,8 @@ class GeographicSourceMetadata(StrictModel):
     source_digest: Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")]
     verification_status: GeographicVerificationStatus = GeographicVerificationStatus.UNVERIFIED
     last_checked_at: AwareDateTime | None = None
+    coverage_complete: StrictBool = False
+    includes_subsequent_notifications: StrictBool = False
 
 
 class NormalizedGeographicRecord(StrictModel):

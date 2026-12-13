@@ -119,6 +119,9 @@ def lookup_pmay_geography(
     if not has_census and not (has_state and has_district and has_locality):
         return _unknown_result(request, ["insufficient_administrative_identifiers"], store=store)
 
+    if has_census and not re.fullmatch(r"\d{6}", (request.census_code or "").strip()):
+        return _unknown_result(request, ["invalid_census_code_format"], store=store)
+
     all_records = store.all_pmay_records()
     lgd_refs: list[NormalizedGeographicRecord] = []
     if request.ulb_code:
@@ -148,9 +151,56 @@ def lookup_pmay_geography(
                 candidates.append(r)
 
     if not candidates:
-        # Require explicit codes (census_code or state_code + district_code) to return NOT_MATCHED.
+        # Strict preconditions for NOT_MATCHED:
+        # 1. Explicit administrative codes must be supplied.
         if not (has_census or (_norm(request.state_code) and _norm(request.district_code) and has_locality)):
             return _unknown_result(request, ["ambiguous_name_only_no_match"], lgd_refs=lgd_refs, store=store)
+        # 2. Both statutory_town and planning_or_development_area categories must be present.
+        present_categories = {
+            r.pmay_coverage_category
+            for entry in entries
+            for r in entry.records
+            if r.pmay_coverage_category
+        }
+        if not {"statutory_town", "planning_or_development_area"}.issubset(present_categories):
+            return _unknown_result(
+                request,
+                ["missing_pmay_coverage_category"],
+                lgd_refs=lgd_refs,
+                store=store,
+            )
+        # 3. All active datasets must be VERIFIED, coverage_complete, and include subsequent notifications.
+        eval_date = evaluated_at.date()
+        for entry in entries:
+            meta = entry.metadata
+            if meta.verification_status is not GeographicVerificationStatus.VERIFIED:
+                return _unknown_result(
+                    request,
+                    [f"unverified_source_cannot_establish_non_coverage:{meta.source_id}"],
+                    lgd_refs=lgd_refs,
+                    store=store,
+                )
+            if not meta.coverage_complete or not meta.includes_subsequent_notifications:
+                return _unknown_result(
+                    request,
+                    [f"coverage_incomplete_for_negative_match:{meta.source_id}"],
+                    lgd_refs=lgd_refs,
+                    store=store,
+                )
+            if meta.effective_from is not None and eval_date < meta.effective_from:
+                return _unknown_result(
+                    request,
+                    [f"source_not_yet_effective:{meta.source_id}"],
+                    lgd_refs=lgd_refs,
+                    store=store,
+                )
+            if meta.effective_until is not None and eval_date > meta.effective_until:
+                return _unknown_result(
+                    request,
+                    [f"source_expired:{meta.source_id}"],
+                    lgd_refs=lgd_refs,
+                    store=store,
+                )
         return GeographicLookupResult(
             outcome=LookupOutcome.NOT_MATCHED,
             matched_records=[],
