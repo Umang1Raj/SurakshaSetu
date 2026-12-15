@@ -59,8 +59,8 @@ function isOneOf<const Values extends readonly string[]>(value: unknown, values:
 
 const categories = [
   'agriculture', 'education', 'employment', 'health', 'housing', 'social_security',
-  'women_and_child', 'financial_inclusion', 'entrepreneurship', 'skill_development',
-  'disability', 'rural_development', 'other',
+  'food_security', 'pension', 'women_and_child', 'financial_inclusion', 'entrepreneurship',
+  'skill_development', 'disability', 'rural_development', 'other',
 ] as const satisfies readonly SchemeCategory[]
 const schemeStatuses = ['unverified', 'in_review', 'reviewed', 'needs_update', 'conflicting'] as const
 const sourceStatuses = ['unverified', 'verified', 'unavailable', 'superseded', 'conflicting'] as const
@@ -445,4 +445,19 @@ export async function submitTownNotification(
     throw new Error(`Town notification submission failed with HTTP ${response.status}`)
   }
   return (await response.json()) as Record<string, unknown>
+}
+
+export async function fetchRuntimeMode(
+  signal?: AbortSignal,
+): Promise<{ research_mode: boolean; eligibility_enabled: boolean }> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/health/mode`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (!response.ok) return { research_mode: false, eligibility_enabled: false }
+  const data = (await response.json()) as Partial<{ research_mode: boolean; eligibility_enabled: boolean }>
+  return {
+    research_mode: Boolean(data.research_mode),
+    eligibility_enabled: Boolean(data.eligibility_enabled),
+  }
 }

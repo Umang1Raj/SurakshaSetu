@@ -5,6 +5,8 @@ export type SchemeCategory =
   | 'health'
   | 'housing'
   | 'social_security'
+  | 'food_security'
+  | 'pension'
   | 'women_and_child'
   | 'financial_inclusion'
   | 'entrepreneurship'

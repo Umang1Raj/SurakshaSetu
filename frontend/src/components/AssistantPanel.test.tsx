@@ -105,6 +105,6 @@ describe('AssistantPanel & IntegrationStatusBadge', () => {
     await waitFor(() => {
       expect(screen.getByText(/UNKNOWN means required evidence is missing./i)).toBeInTheDocument()
     })
-    expect(screen.getByText(/Preliminary \/ Non-authoritative/i)).toBeInTheDocument()
+    expect(screen.getByText(/Non-Authoritative \/ Preliminary/i)).toBeInTheDocument()
   })
 })

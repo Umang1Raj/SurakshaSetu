@@ -116,4 +116,112 @@ describe('MVP Panels', () => {
       expect(screen.getByText(/UDD-2026-01/i)).toBeInTheDocument()
     })
   })
+
+  it('validates age, renders state dropdown with UTs, shows residency helper text, and groups UNKNOWN issues', async () => {
+    const evalSpy = vi.spyOn(api, 'evaluateSchemeEligibility').mockResolvedValueOnce({
+      scheme_id: 'SCH-IN-PMAYU2-0001',
+      outcome: 'unknown',
+      authoritative: false,
+      gates_passed: false,
+      issues: [
+        { record_type: 'scheme', record_id: 'SCH-IN-PMAYU2-0001', reason_code: 'policy_inventory_incomplete' },
+        { record_type: 'rule', record_id: 'RULE-99', reason_code: 'custom_unknown_code' },
+      ],
+      rule_ids: [],
+      source_ids: [],
+      evaluation_date: '2026-12-13',
+      evaluated_at: '2026-12-13T10:00:00Z',
+      scheme_result: null,
+      vertical: 'blc',
+    })
+
+    const baseRule = {
+      criterion_id: 'CRIT-1',
+      description: 'Test',
+      operator: 'greater_than_or_equal' as const,
+      expected_value: 18,
+      unit: null,
+      evaluation_support: 'supported' as const,
+      verification_status: 'unverified' as const,
+      effective_from: null,
+      effective_until: null,
+      source_ids: [],
+    }
+
+    render(
+      <EligibilityPanel
+        schemeId="SCH-IN-PMAYU2-0001"
+        rules={[
+          { ...baseRule, rule_id: 'R1', field: 'applicant.age', field_type: 'integer' },
+          { ...baseRule, rule_id: 'R2', field: 'applicant.state_of_residence', field_type: 'string' },
+          { ...baseRule, rule_id: 'R3', field: 'applicant.residency_exception', field_type: 'string' },
+        ]}
+      />
+    )
+
+    expect(screen.getByText(/Enter any applicable residency exception specified in the scheme guidelines/i)).toBeInTheDocument()
+
+    const stateSelect = screen.getByLabelText(/State of residence/i)
+    fireEvent.change(stateSelect, { target: { value: 'Ladakh' } })
+    expect((stateSelect as HTMLSelectElement).value).toBe('Ladakh')
+
+    const ageInput = screen.getByLabelText(/Age/i)
+    fireEvent.change(ageInput, { target: { value: '25.5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Evaluate Eligibility/i }))
+    expect(screen.getByText(/Please enter a valid age in whole years/i)).toBeInTheDocument()
+    expect(evalSpy).not.toHaveBeenCalled()
+
+    fireEvent.change(ageInput, { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: /Evaluate Eligibility/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/View detailed assessment \(2 issues\)/i)).toBeInTheDocument()
+      expect(screen.getByText(/Conflicting or incomplete scheme rules/i)).toBeInTheDocument()
+      expect(screen.getByText(/Other assessment issues/i)).toBeInTheDocument()
+    })
+
+    fireEvent.change(ageInput, { target: { value: '31' } })
+    expect(screen.queryByTestId('eligibility-result')).not.toBeInTheDocument()
+  })
+
+  it('hides evaluation form and ISS selector when eligibility is disabled, unverified, or has no rules', () => {
+    const { rerender } = render(
+      <EligibilityPanel
+        schemeId="SCH-IN-PMUY-0001"
+        rules={[]}
+        verificationStatus="unverified"
+        eligibilityEnabled={false}
+      />
+    )
+    expect(screen.getByText(/currently disabled/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Evaluate Eligibility/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Scheme Vertical/i)).not.toBeInTheDocument()
+
+    rerender(
+      <EligibilityPanel
+        schemeId="SCH-IN-PMUY-0001"
+        rules={[
+          {
+            rule_id: 'R1',
+            criterion_id: 'C1',
+            description: 'Age',
+            field: 'applicant.age',
+            field_type: 'integer',
+            operator: 'greater_than_or_equal',
+            expected_value: 18,
+            unit: null,
+            evaluation_support: 'supported',
+            verification_status: 'reviewed',
+            effective_from: null,
+            effective_until: null,
+            source_ids: [],
+          },
+        ]}
+        verificationStatus="reviewed"
+        eligibilityEnabled={true}
+      />
+    )
+    expect(screen.getByRole('button', { name: /Evaluate Eligibility/i })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Scheme Vertical/i)).not.toBeInTheDocument()
+  })
 })

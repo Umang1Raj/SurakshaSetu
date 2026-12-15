@@ -1,21 +1,23 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { fetchIntegrationStatus } from "../../services/api";
 import type { IntegrationStatusResponse, ServiceHealthState } from "../../types/integrations";
 
-function labelForState(state: ServiceHealthState): string {
-  switch (state) {
-    case "CONFIGURED_AND_HEALTHY":
-      return "Healthy";
-    case "CONFIGURED_BUT_UNAVAILABLE":
-      return "Unavailable";
-    case "NOT_CONFIGURED":
-      return "Not configured";
-  }
-}
-
 export const IntegrationStatusBadge: React.FC = () => {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<IntegrationStatusResponse | null>(null);
   const [failed, setFailed] = useState(false);
+
+  function labelForState(state: ServiceHealthState): string {
+    switch (state) {
+      case "CONFIGURED_AND_HEALTHY":
+        return t("assistant.stateHealthy");
+      case "CONFIGURED_BUT_UNAVAILABLE":
+        return t("assistant.stateUnavailable");
+      case "NOT_CONFIGURED":
+        return t("assistant.stateNotConfigured");
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,27 +31,27 @@ export const IntegrationStatusBadge: React.FC = () => {
 
   if (failed) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" aria-label="Optional Service Status">
-        Optional AI &amp; voice services status could not be loaded. Scheme search and eligibility checks remain available.
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" aria-label={t("assistant.statusAria")}>
+        {t("assistant.statusFailed")}
       </div>
     );
   }
 
   if (!status) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500" aria-label="Optional Service Status">
-        Checking optional service status...
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500" aria-label={t("assistant.statusAria")}>
+        {t("assistant.statusChecking")}
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700" aria-label="Optional Service Status">
-      <div className="font-semibold text-slate-800">Optional Service Status</div>
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700" aria-label={t("assistant.statusAria")}>
+      <div className="font-semibold text-slate-800">{t("assistant.statusTitle")}</div>
       <div className="mt-1 flex flex-wrap gap-3">
-        <span>AI Reasoning: <strong>{labelForState(status.ai_reasoning)}</strong></span>
-        <span>RAG Retrieval: <strong>{labelForState(status.rag)}</strong></span>
-        <span>Language Services: <strong>{labelForState(status.language)}</strong></span>
+        <span>{t("assistant.aiReasoning")}: <strong>{labelForState(status.ai_reasoning)}</strong></span>
+        <span>{t("assistant.ragRetrieval")}: <strong>{labelForState(status.rag)}</strong></span>
+        <span>{t("assistant.languageServices")}: <strong>{labelForState(status.language)}</strong></span>
       </div>
     </div>
   );

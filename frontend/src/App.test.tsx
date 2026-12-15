@@ -82,7 +82,11 @@ function submitSearch(value: string) {
 }
 
 describe('Scheme discovery experience', () => {
-  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    window.history.replaceState(null, '', '/')
+  })
 
   it('submits typed search filters and renders stored result content', async () => {
     const fetchMock = installApiFetch(() => jsonResponse({ items: [searchItem()], next_cursor: null }))
@@ -115,7 +119,8 @@ describe('Scheme discovery experience', () => {
     ['Agriculture', ['agriculture']],
     ['Employment', ['employment']],
     ['Healthcare', ['health']],
-    ['Pension', ['social_security']],
+    ['Food security', ['food_security']],
+    ['Pension', ['pension']],
     ['Women empowerment', ['women_and_child']],
     ['Housing', ['housing']],
     ['Financial inclusion', ['financial_inclusion']],
@@ -379,7 +384,7 @@ describe('Scheme discovery experience', () => {
     render(<App />)
     submitSearch('cancel this request')
     await waitFor(() => expect(signals).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Browse Education schemes' }))
+    submitSearch('current search')
 
     expect(signals[0].aborted).toBe(true)
     expect(await screen.findByRole('button', { name: /Scheme SCH-KA-CURRENT/ })).toBeInTheDocument()
@@ -417,11 +422,227 @@ describe('Scheme discovery experience', () => {
   it('keeps planned language labels and accessible keyboard form submission', async () => {
     installApiFetch(() => jsonResponse({ items: [searchItem()], next_cursor: null }))
     render(<App />)
-    expect(screen.getByText('Kannada, Hindi, Tamil & Telugu')).toBeInTheDocument()
+    expect(screen.getByText(/Interface translations: Available/i)).toBeInTheDocument()
     const input = screen.getByRole('textbox', { name: /describe what kind of support/i })
     expect(input).toHaveAccessibleName('Describe what kind of support you are looking for')
     fireEvent.change(input, { target: { value: 'keyboard search' } })
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', charCode: 13 })
     expect(await screen.findByRole('button', { name: /Scheme SCH-KA-0001/ })).toBeInTheDocument()
+  })
+
+  it('supports /search category selection, active filter chips, and clearing search restores clean state', async () => {
+    window.history.replaceState(null, '', '/search')
+    const fetchMock = installApiFetch(() => jsonResponse({ items: [searchItem()], next_cursor: null }))
+    render(<App />)
+    const pensionBtn = screen.getByRole('button', { name: 'Browse Pension schemes' })
+    fireEvent.click(pensionBtn)
+    await waitFor(() => expect(pensionBtn).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: /Clear filter/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Clear all/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Clear all/i }))
+    await waitFor(() => expect(pensionBtn).toHaveAttribute('aria-pressed', 'false'))
+    expect(screen.queryByRole('heading', { name: 'Schemes to explore' })).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalled()
+  })
+
+  it('submits suggestion chips and shows RESEARCH PREVIEW banner when research_mode is active', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/health')) return Promise.resolve(jsonResponse(health))
+      if (url.endsWith('/api/v1/health/mode')) return Promise.resolve(jsonResponse({ research_mode: true }))
+      if (url.endsWith('/api/v1/schemes/search')) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        if (body.query === 'gas connection') {
+          return Promise.resolve(jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001', { verification_status: 'unverified' })], next_cursor: null }))
+        }
+        return Promise.resolve(jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001', { verification_status: 'unverified' })], next_cursor: null }))
+      }
+      if (url.includes('/api/v1/schemes/')) return Promise.resolve(jsonResponse(detailResponse('SCH-IN-PMUY-0001')))
+      return Promise.resolve(jsonResponse({}, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    expect(await screen.findByText(/RESEARCH PREVIEW/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'gas connection' }))
+    expect(await screen.findByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ })).toBeInTheDocument()
+    expect(screen.getByText(/Research Preview \(Unverified\)/)).toBeInTheDocument()
+  })
+
+  it('renders expanded scheme detail sections including department, portal, source label, and unresolved gaps', async () => {
+    installApiFetch(
+      () => jsonResponse({ items: [searchItem()], next_cursor: null }),
+      () => jsonResponse(detailResponse('SCH-KA-0001')),
+    )
+    render(<App />)
+    submitSearch('education')
+    fireEvent.click(await screen.findByRole('button', { name: /Scheme SCH-KA-0001/ }))
+    expect(await screen.findByRole('heading', { name: 'Implementing department / authority' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Who the scheme is intended for' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Official application portal' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Research & review status' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Unresolved information & policy questions' })).toBeInTheDocument()
+    expect(screen.getByText('Official summary / portal')).toBeInTheDocument()
+  })
+
+  it('navigates to /schemes/:schemeId on card click, restores search context on Back, and supports popstate', async () => {
+    installApiFetch(
+      () => jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001')], next_cursor: null }),
+      () => jsonResponse(detailResponse('SCH-IN-PMUY-0001')),
+    )
+    render(<App />)
+    submitSearch('gas connection')
+    fireEvent.click(await screen.findByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/schemes/SCH-IN-PMUY-0001'))
+    expect(await screen.findByRole('heading', { name: 'Scheme SCH-IN-PMUY-0001' })).toBeInTheDocument()
+
+    // Back to search results preserves query and results
+    fireEvent.click(screen.getByRole('button', { name: /Back to search results/i }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.getByRole('textbox', { name: /describe what kind of support/i })).toHaveValue('gas connection')
+    expect(screen.getByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ })).toBeInTheDocument()
+
+    // Browser forward/back via popstate
+    window.history.pushState(null, '', '/schemes/SCH-IN-PMUY-0001')
+    fireEvent(window, new PopStateEvent('popstate'))
+    expect(await screen.findByRole('heading', { name: 'Scheme SCH-IN-PMUY-0001' })).toBeInTheDocument()
+  })
+
+  it('loads direct /schemes/:schemeId URL and handles unknown scheme 404 cleanly', async () => {
+    window.history.replaceState(null, '', '/schemes/SCH-UNKNOWN-9999')
+    installApiFetch(
+      () => jsonResponse({ items: [], next_cursor: null }),
+      () => jsonResponse({ detail: 'Scheme not found.' }, 404),
+    )
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Scheme not found' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Browse all schemes/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Back to main site/i }).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('navigates from /discover back to main site while preserving research mode', async () => {
+    window.history.replaceState(null, '', '/discover?q=ration')
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/health')) return Promise.resolve(jsonResponse(health))
+      if (url.endsWith('/api/v1/health/mode')) return Promise.resolve(jsonResponse({ research_mode: true }))
+      if (url.endsWith('/api/v1/schemes/search')) {
+        return Promise.resolve(jsonResponse({ items: [searchItem('SCH-KA-ANNA-BHAGYA-0001', { verification_status: 'unverified' })], next_cursor: null }))
+      }
+      return Promise.resolve(jsonResponse({}, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    expect(await screen.findByText(/RESEARCH PREVIEW/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Scheme SCH-KA-ANNA-BHAGYA-0001/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Back to main site/i }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.getByText(/RESEARCH PREVIEW/)).toBeInTheDocument()
+  })
+
+  it('renders origin-aware breadcrumbs on /, /search, /explore, and /schemes/:schemeId with state isolation', async () => {
+    installApiFetch(
+      (body) => {
+        if (body.query === 'gas connection') {
+          return jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001')], next_cursor: null })
+        }
+        if (Array.isArray(body.categories) && body.categories.includes('health')) {
+          return jsonResponse({ items: [searchItem('SCH-IN-ABPMJAY-0001', { categories: ['health'] })], next_cursor: null })
+        }
+        return jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001'), searchItem('SCH-IN-ABPMJAY-0001', { categories: ['health'] })], next_cursor: null })
+      },
+      () => jsonResponse(detailResponse('SCH-IN-PMUY-0001')),
+    )
+    render(<App />)
+
+    // 1. Homepage breadcrumb: Home (aria-current="page")
+    const homeCrumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(homeCrumbNav.querySelector('[aria-current="page"]')).toHaveTextContent('Home')
+
+    // 2. Homepage search stays on /, opens details, and returns with search preserved
+    submitSearch('gas connection')
+    fireEvent.click(await screen.findByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/schemes/SCH-IN-PMUY-0001'))
+
+    let detailsCrumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(detailsCrumbNav.querySelector('[aria-current="page"]')).toHaveTextContent('Scheme SCH-IN-PMUY-0001')
+    fireEvent.click(screen.getByRole('button', { name: /Back to search results/i }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.getByRole('textbox', { name: /describe what kind of support/i })).toHaveValue('gas connection')
+
+    // 3. SearchPanel Explore button goes to /explore, then Healthcare (/explore/healthcare)
+    fireEvent.click(screen.getByRole('button', { name: 'Explore' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/explore'))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Healthcare schemes' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/explore/healthcare'))
+    fireEvent.click(await screen.findByRole('button', { name: /Scheme SCH-IN-ABPMJAY-0001/ }))
+    await waitFor(() => expect(window.location.pathname).toBe('/schemes/SCH-IN-ABPMJAY-0001'))
+
+    // Scheme details breadcrumb from Explore category: Home > Explore > Healthcare > [Scheme Name]
+    detailsCrumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(detailsCrumbNav).toHaveTextContent('Explore')
+    expect(detailsCrumbNav).toHaveTextContent('Healthcare')
+    fireEvent.click(screen.getByRole('button', { name: 'Healthcare' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/explore/healthcare'))
+
+    // 4. Verify homepage Search state ('gas connection') was NOT overwritten by Explore!
+    fireEvent.click(screen.getByRole('button', { name: /Back to main site/i }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.getByRole('textbox', { name: /describe what kind of support/i })).toHaveValue('gas connection')
+    expect(screen.getByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ })).toBeInTheDocument()
+  })
+
+  it('supports /explore/location/KA jurisdiction browsing and empty category state', async () => {
+    window.history.replaceState(null, '', '/explore/location/KA')
+    installApiFetch((body) => {
+      if (body.jurisdiction) {
+        return jsonResponse({ items: [searchItem('SCH-KA-SHAKTI-0001')], next_cursor: null })
+      }
+      return jsonResponse({ items: [], next_cursor: null })
+    })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Scheme SCH-KA-SHAKTI-0001/ })).toBeInTheDocument()
+    const crumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(crumbNav.querySelector('[aria-current="page"]')).toHaveTextContent('Karnataka (KA)')
+
+    // Clicking empty Education category shows honest empty state
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Education schemes' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/explore/education'))
+    expect(await screen.findByRole('heading', { name: 'No schemes found' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Back to Explore/i })).toBeInTheDocument()
+  })
+
+  it('renders homepage search results immediately below search and above Explore by Category without auto-loading', async () => {
+    installApiFetch(
+      () => jsonResponse({ items: [searchItem('SCH-IN-PMUY-0001')], next_cursor: null }),
+    )
+    const { container } = render(<App />)
+    // No search results area before search is submitted
+    expect(container.querySelector('#results')).not.toBeInTheDocument()
+
+    submitSearch('gas connection')
+    expect(await screen.findByRole('button', { name: /Scheme SCH-IN-PMUY-0001/ })).toBeInTheDocument()
+
+    const resultsEl = container.querySelector('#results')!
+    const categoriesEl = container.querySelector('#categories')!
+    expect(resultsEl).toBeInTheDocument()
+    expect(categoriesEl).toBeInTheDocument()
+    // DOCUMENT_POSITION_FOLLOWING (4) means #categories comes AFTER #results
+    expect(resultsEl.compareDocumentPosition(categoriesEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Clear all removes #results and restores clean homepage
+    fireEvent.click(screen.getByRole('button', { name: /Clear all/i }))
+    await waitFor(() => expect(container.querySelector('#results')).not.toBeInTheDocument())
+  })
+
+  it('renders the editorial About SurakshaSetu section with four principles and disclaimer', () => {
+    installApiFetch()
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'About SurakshaSetu' })).toBeInTheDocument()
+    expect(screen.getByText('Making government benefits easier to discover and understand.')).toBeInTheDocument()
+    expect(screen.getByText('Source-backed information')).toBeInTheDocument()
+    expect(screen.getByText('Transparent research and human review')).toBeInTheDocument()
+    expect(screen.getByText('Citizen-focused scheme discovery')).toBeInTheDocument()
+    expect(screen.getByText('Multilingual accessibility')).toBeInTheDocument()
   })
 })
