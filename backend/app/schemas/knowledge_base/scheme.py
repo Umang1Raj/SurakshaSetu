@@ -26,6 +26,8 @@ class Category(StrEnum):
     HEALTH = "health"
     HOUSING = "housing"
     SOCIAL_SECURITY = "social_security"
+    FOOD_SECURITY = "food_security"
+    PENSION = "pension"
     WOMEN_AND_CHILD = "women_and_child"
     FINANCIAL_INCLUSION = "financial_inclusion"
     ENTREPRENEURSHIP = "entrepreneurship"

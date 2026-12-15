@@ -117,6 +117,7 @@ class Settings(BaseSettings):
     ai_reasoning_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
     rag_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
     language_service_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+    research_mode: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

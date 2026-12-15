@@ -14,3 +14,13 @@ def get_health(request: Request) -> HealthResponse:
         service=settings.service_name,
         version=settings.app_version,
     )
+
+
+@router.get("/health/mode", summary="Check runtime mode")
+def get_runtime_mode(request: Request) -> dict[str, bool]:
+    """Return runtime mode flags (research_mode and eligibility_enabled)."""
+    settings = request.app.state.settings
+    return {
+        "research_mode": bool(settings.research_mode),
+        "eligibility_enabled": bool(settings.eligibility_api_enabled),
+    }

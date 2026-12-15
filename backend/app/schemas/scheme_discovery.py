@@ -60,7 +60,7 @@ class JurisdictionFilter(DiscoveryModel):
 class SchemeSearchRequest(DiscoveryModel):
     query: StrictStr | None = Field(default=None, max_length=200)
     jurisdiction: JurisdictionFilter | None = None
-    categories: list[Category] | None = Field(default=None, max_length=13)
+    categories: list[Category] | None = Field(default=None, max_length=15)
     language: LanguageTag = "en"
     limit: StrictInt = Field(default=10, ge=1, le=50)
     cursor: StrictStr | None = Field(default=None, min_length=1, max_length=1024)

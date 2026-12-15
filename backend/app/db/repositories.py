@@ -148,27 +148,16 @@ class SchemeRepository:
         after_scheme_id: str | None = None,
         limit: int = 51,
     ) -> list[SchemeRecord]:
-        """Search catalog records with ANDed jurisdiction filters and keyset paging.
+        """Search catalog records with ANDed jurisdiction/category filters and relevance ranking.
 
-        Text matching is case-insensitive substring matching over the canonical
-        name, official_name, and summary values. Ordering is always scheme_id.
+        Empty queries use deterministic scheme_id keyset paging. Non-empty queries
+        rank candidates across name, official_name, aliases, summary, benefits,
+        categories, and jurisdiction using normalized token and typo-tolerant matching.
         """
         if not 1 <= limit <= 51:
             raise InvalidPagination("search limit must be between 1 and 51.")
 
         statement: Select[tuple[SchemeORM]] = select(SchemeORM)
-        if query:
-            needle = query.casefold().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            pattern = f"%{needle}%"
-            official_name = func.json_extract(SchemeORM.payload, "$.official_name")
-            summary = func.json_extract(SchemeORM.payload, "$.summary")
-            statement = statement.where(
-                or_(
-                    func.lower(SchemeORM.name).like(pattern, escape="\\"),
-                    func.lower(func.coalesce(official_name, "")).like(pattern, escape="\\"),
-                    func.lower(func.coalesce(summary, "")).like(pattern, escape="\\"),
-                )
-            )
         if jurisdiction_level is not None:
             statement = statement.where(SchemeORM.jurisdiction_level == jurisdiction_level)
         if jurisdiction_name is not None:
@@ -187,13 +176,25 @@ class SchemeRepository:
                 .where(category_items.c.value.in_(list(categories)))
             )
             statement = statement.where(category_match)
-        if after_scheme_id is not None:
-            statement = statement.where(SchemeORM.scheme_id > after_scheme_id)
 
-        rows = self.session.scalars(
-            statement.order_by(SchemeORM.scheme_id).limit(limit)
-        ).all()
-        return [SchemeRecord.model_validate(row.payload) for row in rows]
+        if not query or not query.strip():
+            if after_scheme_id is not None:
+                statement = statement.where(SchemeORM.scheme_id > after_scheme_id)
+            rows = self.session.scalars(
+                statement.order_by(SchemeORM.scheme_id).limit(limit)
+            ).all()
+            return [SchemeRecord.model_validate(row.payload) for row in rows]
+
+        from app.services.scheme_search import rank_schemes
+
+        rows = self.session.scalars(statement.order_by(SchemeORM.scheme_id)).all()
+        ranked = rank_schemes((SchemeRecord.model_validate(row.payload) for row in rows), query)
+        if after_scheme_id is not None:
+            for idx, item in enumerate(ranked):
+                if item.scheme_id == after_scheme_id:
+                    ranked = ranked[idx + 1 :]
+                    break
+        return ranked[:limit]
 
     def update(self, record: SchemeRecord) -> SchemeRecord:
         row = self.session.get(SchemeORM, record.scheme_id)
