@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-KA-SHAKTI-2026",
+  "title": "Shakti Scheme — District Bengaluru Urban",
+  "url": "https://bengaluruurban.nic.in/en/scheme/shakti-scheme/",
+  "publisher": "Transport Department, Government of Karnataka",
+  "source_type": "official_scheme_portal",
+  "jurisdiction": {
+    "level": "state",
+    "name": "Karnataka",
+    "state_or_ut_code": "KA"
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T11:00:00+05:30",
+  "last_checked_at": "2026-12-15T11:00:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "bengaluruurban.nic.in/en/scheme/shakti-scheme/",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "District summary retrieved HTTP 200 on 2026-12-15. Underlying Transport Department Government Order still required.",
+  "supersedes_source_ids": []
+}

@@ -1,0 +1,76 @@
+{
+  "scheme_id": "SCH-IN-PMUY-0001",
+  "name": "Pradhan Mantri Ujjwala Yojana (Ujjwala 2.0)",
+  "official_name": "Pradhan Mantri Ujjwala Yojana",
+  "translations": {},
+  "jurisdiction": {
+    "level": "central",
+    "name": "India",
+    "state_or_ut_code": null
+  },
+  "categories": ["women_and_child", "social_security"],
+  "summary": "Central Government scheme by the Ministry of Petroleum and Natural Gas providing deposit-free LPG connections to eligible adult women from poor households, with simplified migrant self-declaration provisions under Ujjwala 2.0.",
+  "benefits": [
+    {
+      "description": "Deposit-free LPG connection under Ujjwala 2.0 (cylinder security deposit, pressure regulator, suraksha hose, DGCC booklet, and installation charges)",
+      "amount": null,
+      "currency": null,
+      "frequency": "one_time",
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    },
+    {
+      "description": "First LPG refill and hotplate (stove) provided free of cost under Ujjwala 2.0",
+      "amount": null,
+      "currency": null,
+      "frequency": "one_time",
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    }
+  ],
+  "eligibility_rule_ids": [],
+  "required_documents": [
+    {
+      "name": "Aadhaar Card (proof of identity and address)",
+      "requirement_type": "required",
+      "notes": "Used for e-KYC verification.",
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    },
+    {
+      "name": "Ration Card or State-issued family composition document (or self-declaration for migrant families)",
+      "requirement_type": "required",
+      "notes": "Ujjwala 2.0 allows migrant families to submit a self-declaration for family composition and current address.",
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    },
+    {
+      "name": "Bank Account Number and IFSC details",
+      "requirement_type": "required",
+      "notes": null,
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    }
+  ],
+  "application_steps": [
+    {
+      "step_number": 1,
+      "instruction": "Apply online through the official PMUY Ujjwala 2.0 portal or visit a nearby LPG distributor (Indane, Bharatgas, or HP Gas).",
+      "url": "https://pmuy.gov.in/ujjwala2.html",
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    },
+    {
+      "step_number": 2,
+      "instruction": "Submit Aadhaar e-KYC, family composition proof (or migrant self-declaration), and bank account details for distributor verification.",
+      "url": null,
+      "source_ids": ["SRC-IN-PMUY-2026"]
+    }
+  ],
+  "official_portal_url": "https://pmuy.gov.in/ujjwala2.html",
+  "validity": {
+    "effective_from": null,
+    "effective_until": null,
+    "last_application_date": null
+  },
+  "source_ids": ["SRC-IN-PMUY-2026"],
+  "verification_status": "unverified",
+  "last_verified_at": null,
+  "reviewed_by": null,
+  "record_version": 1,
+  "notes": "Research preview record from pmuy.gov.in. Eligibility rules are not encoded pending human policy review."
+}

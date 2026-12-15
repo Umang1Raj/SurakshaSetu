@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-IN-ABPMJAY-NHA-2026",
+  "title": "Ayushman Bharat PM-JAY Official Portal & Beneficiary Identification System",
+  "url": "https://nha.gov.in/PM-JAY",
+  "publisher": "National Health Authority (NHA) / Ministry of Health and Family Welfare, Government of India",
+  "source_type": "official_scheme_portal",
+  "jurisdiction": {
+    "level": "central",
+    "name": "India",
+    "state_or_ut_code": null
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T14:20:00+05:30",
+  "last_checked_at": "2026-12-15T14:20:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "nha.gov.in/PM-JAY and beneficiary.nha.gov.in",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "Official NHA portals retrieved HTTP 200 on 2026-12-15. Formal MoHFW/NHA circulars still required before encoding eligibility rules.",
+  "supersedes_source_ids": []
+}

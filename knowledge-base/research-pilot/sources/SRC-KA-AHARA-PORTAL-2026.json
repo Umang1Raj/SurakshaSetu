@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-KA-AHARA-PORTAL-2026",
+  "title": "Ahara Karnataka — Food, Civil Supplies and Consumer Affairs Portal",
+  "url": "https://ahara.karnataka.gov.in/",
+  "publisher": "Department of Food, Civil Supplies and Consumer Affairs, Government of Karnataka",
+  "source_type": "department_page",
+  "jurisdiction": {
+    "level": "state",
+    "name": "Karnataka",
+    "state_or_ut_code": "KA"
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T14:20:00+05:30",
+  "last_checked_at": "2026-12-15T14:20:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "ahara.karnataka.gov.in",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "Official Karnataka Food & Civil Supplies portal retrieved HTTP 200 on 2026-12-15. Primary State Government Orders still required for eligibility rules.",
+  "supersedes_source_ids": []
+}

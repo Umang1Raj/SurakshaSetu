@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-IN-PMUY-2026",
+  "title": "Pradhan Mantri Ujjwala Yojana — About & New Ujjwala 2.0 Connection",
+  "url": "https://pmuy.gov.in/ujjwala2.html",
+  "publisher": "Ministry of Petroleum and Natural Gas, Government of India",
+  "source_type": "official_scheme_portal",
+  "jurisdiction": {
+    "level": "central",
+    "name": "India",
+    "state_or_ut_code": null
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T11:00:00+05:30",
+  "last_checked_at": "2026-12-15T11:00:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "pmuy.gov.in/about.html and pmuy.gov.in/ujjwala2.html",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "Official portal retrieved HTTP 200 on 2026-12-15. Awaiting human policy review.",
+  "supersedes_source_ids": []
+}

@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-KA-ANNA-BHAGYA-2026",
+  "title": "Anna Bhagya Scheme — District Bengaluru Urban & Ahara Karnataka",
+  "url": "https://bengaluruurban.nic.in/en/scheme/anna-bhagya/",
+  "publisher": "Department of Food, Civil Supplies and Consumer Affairs, Government of Karnataka",
+  "source_type": "official_scheme_portal",
+  "jurisdiction": {
+    "level": "state",
+    "name": "Karnataka",
+    "state_or_ut_code": "KA"
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T11:00:00+05:30",
+  "last_checked_at": "2026-12-15T11:00:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "bengaluruurban.nic.in/en/scheme/anna-bhagya/ and ahara.karnataka.gov.in",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "District summary and Ahara portal retrieved HTTP 200 on 2026-12-15. State Government Order still required for eligibility rules.",
+  "supersedes_source_ids": []
+}

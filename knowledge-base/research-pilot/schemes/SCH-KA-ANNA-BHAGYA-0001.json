@@ -1,0 +1,63 @@
+{
+  "scheme_id": "SCH-KA-ANNA-BHAGYA-0001",
+  "name": "Karnataka Anna Bhagya Yojana",
+  "official_name": "Anna Bhagya Scheme",
+  "translations": {},
+  "jurisdiction": {
+    "level": "state",
+    "name": "Karnataka",
+    "state_or_ut_code": "KA"
+  },
+  "categories": ["food_security"],
+  "summary": "Government of Karnataka food security guarantee implemented by the Department of Food, Civil Supplies and Consumer Affairs providing monthly free food grains (and/or Direct Benefit Transfer where applicable) to eligible BPL and Antyodaya (AAY) ration card households.",
+  "benefits": [
+    {
+      "description": "Monthly food-grain entitlement for eligible BPL and Antyodaya households (with DBT cash equivalent where physical grain distribution is supplemented)",
+      "amount": null,
+      "currency": null,
+      "frequency": "monthly",
+      "source_ids": ["SRC-KA-ANNA-BHAGYA-2026", "SRC-KA-AHARA-PORTAL-2026"]
+    }
+  ],
+  "eligibility_rule_ids": [],
+  "required_documents": [
+    {
+      "name": "Valid BPL (Priority Household) or Antyodaya Anna Yojana (AAY) Ration Card issued in Karnataka",
+      "requirement_type": "required",
+      "notes": null,
+      "source_ids": ["SRC-KA-ANNA-BHAGYA-2026", "SRC-KA-AHARA-PORTAL-2026"]
+    },
+    {
+      "name": "Aadhaar-seeded bank account of the household head (for DBT component where applicable)",
+      "requirement_type": "conditional",
+      "notes": null,
+      "source_ids": ["SRC-KA-AHARA-PORTAL-2026"]
+    }
+  ],
+  "application_steps": [
+    {
+      "step_number": 1,
+      "instruction": "Verify ration card status and Aadhaar seeding on the official Ahara Karnataka portal.",
+      "url": "https://ahara.karnataka.gov.in/",
+      "source_ids": ["SRC-KA-AHARA-PORTAL-2026"]
+    },
+    {
+      "step_number": 2,
+      "instruction": "Collect monthly food-grain entitlement from the designated Fair Price Shop or check DBT transfer status on Ahara Karnataka.",
+      "url": "https://ahara.karnataka.gov.in/",
+      "source_ids": ["SRC-KA-ANNA-BHAGYA-2026", "SRC-KA-AHARA-PORTAL-2026"]
+    }
+  ],
+  "official_portal_url": "https://ahara.karnataka.gov.in/",
+  "validity": {
+    "effective_from": null,
+    "effective_until": null,
+    "last_application_date": null
+  },
+  "source_ids": ["SRC-KA-ANNA-BHAGYA-2026", "SRC-KA-AHARA-PORTAL-2026"],
+  "verification_status": "unverified",
+  "last_verified_at": null,
+  "reviewed_by": null,
+  "record_version": 1,
+  "notes": "Research preview record from Bengaluru Urban NIC & Ahara Karnataka. Underlying State Government Order required for eligibility rules."
+}

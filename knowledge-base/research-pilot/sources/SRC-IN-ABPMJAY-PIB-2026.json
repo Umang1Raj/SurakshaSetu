@@ -1,0 +1,24 @@
+{
+  "source_id": "SRC-IN-ABPMJAY-PIB-2026",
+  "title": "Ayushman Bharat – Pradhan Mantri Jan Arogya Yojana (PIB Press Note)",
+  "url": "https://www.pib.gov.in/PressNoteDetails.aspx?ModuleId=3&NoteId=160081&lang=1&reg=48",
+  "publisher": "Press Information Bureau / Ministry of Health and Family Welfare, Government of India",
+  "source_type": "other_official",
+  "jurisdiction": {
+    "level": "central",
+    "name": "India",
+    "state_or_ut_code": null
+  },
+  "language": "en",
+  "published_at": null,
+  "retrieved_at": "2026-12-15T11:00:00+05:30",
+  "last_checked_at": "2026-12-15T11:00:00+05:30",
+  "effective_from": null,
+  "effective_until": null,
+  "evidence_location": "PIB NoteId=160081",
+  "verification_status": "unverified",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_notes": "Official PIB note retrieved HTTP 200 on 2026-12-15. Underlying NHA/MoHFW guidelines still required for rules.",
+  "supersedes_source_ids": []
+}

@@ -1,0 +1,57 @@
+{
+  "scheme_id": "SCH-KA-SHAKTI-0001",
+  "name": "Karnataka Shakti Yojana",
+  "official_name": "Shakti Scheme",
+  "translations": {},
+  "jurisdiction": {
+    "level": "state",
+    "name": "Karnataka",
+    "state_or_ut_code": "KA"
+  },
+  "categories": ["women_and_child"],
+  "summary": "Government of Karnataka public transport guarantee providing zero-fare (free) travel for women, girls, and transgender persons domiciled in Karnataka on ordinary, city, and ordinary express non-luxury buses of KSRTC, BMTC, NWKRTC, and KKRTC.",
+  "benefits": [
+    {
+      "description": "Zero-fare (free) bus travel within Karnataka on ordinary, city, and ordinary express non-luxury buses operated by KSRTC, BMTC, NWKRTC, and KKRTC (excludes AC/luxury and inter-state routes)",
+      "amount": 0,
+      "currency": "INR",
+      "frequency": "per_trip",
+      "source_ids": ["SRC-KA-SHAKTI-2026"]
+    }
+  ],
+  "eligibility_rule_ids": [],
+  "required_documents": [
+    {
+      "name": "Valid government-issued photo ID showing Karnataka address/domicile (e.g., Aadhaar Card, Voter ID, Driving Licence) or Shakti Smart Card",
+      "requirement_type": "required",
+      "notes": null,
+      "source_ids": ["SRC-KA-SHAKTI-2026"]
+    }
+  ],
+  "application_steps": [
+    {
+      "step_number": 1,
+      "instruction": "Present a valid Karnataka-address government photo ID to the bus conductor on eligible state transport buses to receive a zero-value ticket.",
+      "url": "https://bengaluruurban.nic.in/en/scheme/shakti-scheme/",
+      "source_ids": ["SRC-KA-SHAKTI-2026"]
+    },
+    {
+      "step_number": 2,
+      "instruction": "Optionally register for the NCMC-based Shakti Smart Card via the Seva Sindhu portal when enrolling digitally.",
+      "url": "https://sevasindhu.karnataka.gov.in/",
+      "source_ids": ["SRC-KA-SHAKTI-2026"]
+    }
+  ],
+  "official_portal_url": "https://bengaluruurban.nic.in/en/scheme/shakti-scheme/",
+  "validity": {
+    "effective_from": null,
+    "effective_until": null,
+    "last_application_date": null
+  },
+  "source_ids": ["SRC-KA-SHAKTI-2026"],
+  "verification_status": "unverified",
+  "last_verified_at": null,
+  "reviewed_by": null,
+  "record_version": 1,
+  "notes": "Research preview record from Bengaluru Urban NIC. Underlying Transport Department Government Order required for eligibility rules."
+}

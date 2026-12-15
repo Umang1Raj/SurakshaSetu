@@ -1,0 +1,64 @@
+{
+  "scheme_id": "SCH-IN-ABPMJAY-0001",
+  "name": "Ayushman Bharat – Pradhan Mantri Jan Arogya Yojana (AB-PMJAY)",
+  "official_name": "Ayushman Bharat Pradhan Mantri Jan Arogya Yojana",
+  "translations": {},
+  "jurisdiction": {
+    "level": "central",
+    "name": "India",
+    "state_or_ut_code": null
+  },
+  "categories": ["health"],
+  "summary": "National public health assurance scheme by MoHFW and the National Health Authority (NHA) providing cashless secondary and tertiary hospitalization coverage of up to INR 5 lakh per family per year, including universal coverage for senior citizens aged 70+ (Ayushman Vay Vandana Card).",
+  "benefits": [
+    {
+      "description": "Cashless secondary and tertiary hospitalization cover up to INR 5,00,000 per family per year at empanelled public and private hospitals",
+      "amount": 500000,
+      "currency": "INR",
+      "frequency": "annual",
+      "source_ids": ["SRC-IN-ABPMJAY-NHA-2026", "SRC-IN-ABPMJAY-PIB-2026"]
+    },
+    {
+      "description": "Additional exclusive top-up cover up to INR 5,00,000 per year for senior citizens aged 70 years and above in already covered families",
+      "amount": 500000,
+      "currency": "INR",
+      "frequency": "annual",
+      "source_ids": ["SRC-IN-ABPMJAY-PIB-2026"]
+    }
+  ],
+  "eligibility_rule_ids": [],
+  "required_documents": [
+    {
+      "name": "Aadhaar Card (for e-KYC and age/identity verification)",
+      "requirement_type": "required",
+      "notes": "Used on the NHA Beneficiary Identification System portal.",
+      "source_ids": ["SRC-IN-ABPMJAY-NHA-2026"]
+    }
+  ],
+  "application_steps": [
+    {
+      "step_number": 1,
+      "instruction": "Check beneficiary status and complete Aadhaar-based e-KYC on the NHA Beneficiary Identification System portal.",
+      "url": "https://beneficiary.nha.gov.in/",
+      "source_ids": ["SRC-IN-ABPMJAY-NHA-2026"]
+    },
+    {
+      "step_number": 2,
+      "instruction": "Download the Ayushman Card (or Ayushman Vay Vandana Card for citizens aged 70+) for cashless hospitalization at empanelled hospitals.",
+      "url": "https://nha.gov.in/PM-JAY",
+      "source_ids": ["SRC-IN-ABPMJAY-NHA-2026", "SRC-IN-ABPMJAY-PIB-2026"]
+    }
+  ],
+  "official_portal_url": "https://beneficiary.nha.gov.in/",
+  "validity": {
+    "effective_from": null,
+    "effective_until": null,
+    "last_application_date": null
+  },
+  "source_ids": ["SRC-IN-ABPMJAY-NHA-2026", "SRC-IN-ABPMJAY-PIB-2026"],
+  "verification_status": "unverified",
+  "last_verified_at": null,
+  "reviewed_by": null,
+  "record_version": 1,
+  "notes": "Research preview record from NHA portal and PIB backgrounder. Underlying MoHFW/NHA circulars required before rule encoding."
+}
